@@ -2,6 +2,7 @@
   "domain": "dial_builder",
   "name": "Dial Builder",
   "after_dependencies": ["music_assistant"],
+  "categories": ["diy_makers.boards_hardware", "buttons_remotes"],
   "codeowners": ["@derekmcauley7"],
   "config_flow": true,
   "dependencies": ["file_upload"],
