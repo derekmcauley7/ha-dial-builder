@@ -56,6 +56,7 @@ export interface Meta {
   max_frames: number;
   layouts: Record<string, Layout>;
   voice_colour: string;
+  uppercase: boolean;
 }
 
 export interface EditApp {

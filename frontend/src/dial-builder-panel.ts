@@ -383,6 +383,7 @@ class DialBuilderPanel extends LitElement {
             .layout=${layout}
             .selected=${this.selected}
             .scale=${this.narrow ? 1.2 : 1.6}
+            .uppercase=${this.meta!.uppercase}
             @select=${(e: CustomEvent) => (this.selected = e.detail)}
             @reorder=${(e: CustomEvent) => this.moveApp(e.detail.from, e.detail.to)}
           ></dial-ring>

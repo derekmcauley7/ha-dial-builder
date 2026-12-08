@@ -38,8 +38,17 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .const import CONF_APPS, CONF_ESPHOME_DIR, CONF_SECRETS, CONF_SHOW_IN_SIDEBAR, CONF_VOICE, DOMAIN, SUBENTRY_DIAL
-from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, rgb
+from .const import (
+    CONF_APPS,
+    CONF_ESPHOME_DIR,
+    CONF_SECRETS,
+    CONF_SHOW_IN_SIDEBAR,
+    CONF_UPPERCASE,
+    CONF_VOICE,
+    DOMAIN,
+    SUBENTRY_DIAL,
+)
+from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, plain_label, rgb
 from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
@@ -153,18 +162,31 @@ class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class DialBuilderOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        options = self.config_entry.options
         if user_input is not None:
+            if options.get(CONF_UPPERCASE, True) and not user_input[CONF_UPPERCASE]:
+                self._plain_labels()
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_SHOW_IN_SIDEBAR, default=self.config_entry.options.get(CONF_SHOW_IN_SIDEBAR, True)
-                    ): BooleanSelector()
+                        CONF_SHOW_IN_SIDEBAR, default=options.get(CONF_SHOW_IN_SIDEBAR, True)
+                    ): BooleanSelector(),
+                    vol.Required(CONF_UPPERCASE, default=options.get(CONF_UPPERCASE, True)): BooleanSelector(),
                 }
             ),
         )
+
+    def _plain_labels(self) -> None:
+        for dial in self.config_entry.subentries.values():
+            apps = dial.data.get(CONF_APPS, [])
+            labelled = [{**a, "label": plain_label(self.hass, a)} for a in apps]
+            if labelled != apps:
+                self.hass.config_entries.async_update_subentry(
+                    self.config_entry, dial, data={**dial.data, CONF_APPS: labelled}
+                )
 
 
 class DialSubentryFlow(ConfigSubentryFlow):

@@ -80,6 +80,11 @@ def test_defaults():
     assert spec.friendly_name == "Dial"
 
 
+def test_uppercase_can_be_turned_off():
+    assert parse({"name": "dial", "apps": [_app(label="Kitchen")]}).apps[0].label == "KITCHEN"
+    assert parse({"name": "dial", "uppercase": False, "apps": [_app(label="Kitchen")]}).apps[0].label == "Kitchen"
+
+
 def test_generate_is_idempotent(kitchen):
     assert generate(kitchen).changed
     assert generate(kitchen).changed == []

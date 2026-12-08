@@ -52,12 +52,34 @@ async def test_sidebar_option(hass, entry, no_sidebar_panel):
     assert no_sidebar_panel.call_args.kwargs["sidebar_title"] == "Dial Builder"
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"show_in_sidebar": False})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"show_in_sidebar": False, "uppercase": True}
+    )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert no_sidebar_panel.call_args.kwargs["sidebar_title"] is None
     assert no_sidebar_panel.call_args.kwargs["frontend_url_path"] == "dial-builder"
+
+
+async def test_uppercase_option(hass, entry, dial, esphome_dir):
+    hass.states.async_set("light.table", "on", {"friendly_name": "Table lights"})
+    apps = [
+        {"key": "table", "type": "light", "entity": "light.table", "label": "TABLE LIGHTS"},
+        {"key": "tv", "type": "light", "entity": "light.tv", "label": "MAIN TV"},
+        {"key": "own", "type": "light", "entity": "light.own", "label": "my Lamp"},
+    ]
+    hass.config_entries.async_update_subentry(entry, dial, data={**dial.data, "apps": apps})
+    await _setup(hass, entry)
+    assert 'label: "TABLE LIGHTS"' in (esphome_dir / "kitchen-dial.yaml").read_text()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"show_in_sidebar": True, "uppercase": False})
+    await hass.async_block_till_done()
+
+    labels = [a["label"] for a in entry.subentries[dial.subentry_id].data["apps"]]
+    assert labels == ["Table lights", "Main Tv", "my Lamp"]
+    assert 'label: "Table lights"' in (esphome_dir / "kitchen-dial.yaml").read_text()
 
 
 async def _add_dial(hass, entry, **data):
@@ -132,7 +154,7 @@ async def test_reconfigure_writes_config(hass, entry, dial, esphome_dir):
         "key": "table_lights",
         "type": "light",
         "entity": "light.table",
-        "label": "TABLE LIGHTS",
+        "label": "Table lights",
         "icon": "mdi:lamp",
         "colour": "0xE8642C",
     }
@@ -162,7 +184,7 @@ async def test_edit_move_remove(hass, entry, dial):
     await _menu(hass, flow, "save")
 
     apps = entry.subentries[dial.subentry_id].data["apps"]
-    assert [(a["key"], a["label"]) for a in apps] == [("b", "BEE")]
+    assert [(a["key"], a["label"]) for a in apps] == [("b", "Bee")]
 
 
 async def test_unknown_icon_and_cover_without_position(hass, entry, dial):

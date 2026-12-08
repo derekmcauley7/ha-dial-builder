@@ -20,6 +20,7 @@ from .const import (
     CONF_HA_URL,
     CONF_SECRETS,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_UPPERCASE,
     CONF_VOICE,
     DOMAIN,
     SERVICE_GENERATE,
@@ -61,6 +62,7 @@ def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **ch
         CONF_SECRETS: {**entry.data[CONF_SECRETS], "api_key": data["api_key"]},
         CONF_APPS: data.get(CONF_APPS, []),
         CONF_VOICE: data.get(CONF_VOICE),
+        CONF_UPPERCASE: entry.options.get(CONF_UPPERCASE, True),
         CONF_HA_URL: local_url(hass),
     }
 
@@ -74,15 +76,17 @@ def _notify(hass: HomeAssistant, dial: ConfigSubentry, message: str) -> None:
 async def async_generate_dial(
     hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, always_notify: bool = False
 ) -> None:
-    spec = spec_for(hass, entry, dial)
-    if not spec[CONF_APPS]:
-        _notify(hass, dial, "Add at least one entity: open **Dial Builder** in the sidebar.")
-        return
-    try:
-        result = await hass.async_add_executor_job(generate, spec)
-    except (SpecError, OSError) as err:
-        _notify(hass, dial, f"Could not write the config: {err}")
-        raise HomeAssistantError(str(err)) from err
+    async with hass.data.setdefault(f"{DOMAIN}_lock", asyncio.Lock()):
+        dial = entry.subentries.get(dial.subentry_id, dial)
+        spec = spec_for(hass, entry, dial)
+        if not spec[CONF_APPS]:
+            _notify(hass, dial, "Add at least one entity: open **Dial Builder** in the sidebar.")
+            return
+        try:
+            result = await hass.async_add_executor_job(generate, spec)
+        except (SpecError, OSError) as err:
+            _notify(hass, dial, f"Could not write the config: {err}")
+            raise HomeAssistantError(str(err)) from err
     _LOGGER.debug("Generated %s: %d file(s) changed", dial.title, len(result.changed))
     if result.changed or always_notify:
         _notify(hass, dial, f"Config updated. {INSTALL_HINT}")

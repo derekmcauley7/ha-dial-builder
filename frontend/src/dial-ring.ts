@@ -26,6 +26,7 @@ export class DialRing extends LitElement {
   declare layout?: Layout;
   declare selected: number;
   declare scale: number;
+  declare uppercase: boolean;
   declare drag?: Drag;
 
   constructor() {
@@ -96,7 +97,7 @@ export class DialRing extends LitElement {
             })
           : nothing}
         <div class="label" style="top:${(SIZE / 2 + (layout?.label_y ?? 28)) * s}px;font-size:${22 * s}px">
-          ${label.toUpperCase()}
+          ${this.uppercase ? label.toUpperCase() : label}
         </div>
         ${this.apps.length ? nothing : html`<div class="empty">Add an entity to start</div>`}
       </div>

@@ -14,7 +14,7 @@ var I=globalThis,j=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
                 <ha-icon .icon=${s.icon}></ha-icon>
               </div>`}):l}
         <div class="label" style="top:${(A/2+(t?.label_y??28))*e}px;font-size:${22*e}px">
-          ${i.toUpperCase()}
+          ${this.uppercase?i.toUpperCase():i}
         </div>
         ${this.apps.length?l:n`<div class="empty">Add an entity to start</div>`}
       </div>
@@ -315,6 +315,7 @@ var I=globalThis,j=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
             .layout=${t}
             .selected=${this.selected}
             .scale=${this.narrow?1.2:1.6}
+            .uppercase=${this.meta.uppercase}
             @select=${s=>this.selected=s.detail}
             @reorder=${s=>this.moveApp(s.detail.from,s.detail.to)}
           ></dial-ring>

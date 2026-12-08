@@ -35,7 +35,11 @@
         "title": "Dial Builder settings",
         "description": "[Open Dial Builder](/dial-builder) to design your Dials. When it's hidden from the sidebar it stays available at that link.",
         "data": {
-          "show_in_sidebar": "Show Dial Builder in the sidebar"
+          "show_in_sidebar": "Show Dial Builder in the sidebar",
+          "uppercase": "Show entity names in capitals"
+        },
+        "data_description": {
+          "uppercase": "Turn off to show names as you typed them, e.g. Kitchen Lights instead of KITCHEN LIGHTS."
         }
       }
     }

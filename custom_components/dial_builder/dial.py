@@ -47,6 +47,15 @@ def rgb(colour: str) -> list[int]:
     return list(bytes.fromhex(colour[2:]))
 
 
+def plain_label(hass: HomeAssistant, app: dict) -> str:
+    """A label saved in capitals by older versions, in normal case."""
+    label = app["label"]
+    if label != label.upper():
+        return label
+    state = hass.states.get(app["entity"])
+    return state.name if state and state.name.upper() == label else label.title()
+
+
 def new_key(text: str, apps: list[dict]) -> str:
     base = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:12] or "app"
     if not base[0].isalpha():
@@ -96,7 +105,7 @@ async def build_app(
     if errors:
         return None, errors
 
-    label = (user_input.get("label") or (state.name if state else entity.split(".", 1)[1])).upper()
+    label = user_input.get("label") or (state.name if state else entity.split(".", 1)[1])
     app = {
         "key": current.get("key") or new_key(label, apps),
         "type": app_type,

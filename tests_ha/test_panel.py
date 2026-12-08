@@ -17,7 +17,13 @@ async def test_list(hass, hass_ws_client, entry, dial):
     await client.send_json_auto_id({"type": "dial_builder/list"})
     result = (await client.receive_json())["result"]
     assert result["dials"] == [
-        {"dial_id": dial.subentry_id, "title": "Kitchen Dial", "name": "kitchen-dial", "apps": [], "voice": None}
+        {
+            "dial_id": dial.subentry_id,
+            "title": "Kitchen Dial",
+            "name": "kitchen-dial",
+            "apps": [],
+            "voice": None,
+        }
     ]
     assert result["meta"]["layouts"]["4"] == {
         "points": [[-82, -27], [-35, -79], [35, -79], [82, -27]],
@@ -47,6 +53,7 @@ async def test_save_writes_config(hass, hass_ws_client, entry, dial, esphome_dir
         {"type": "dial_builder/save", "dial_id": dial.subentry_id, "apps": result["apps"], "voice": None}
     )
     assert (await client.receive_json())["result"]["apps"][0]["key"] == "table_lights"
+    assert "TABLE LIGHTS" in (esphome_dir / "kitchen-dial.yaml").read_text()
 
 
 async def test_save_reports_field_errors(hass, hass_ws_client, entry, dial):
