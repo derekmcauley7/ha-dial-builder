@@ -1,0 +1,8 @@
+name: six
+apps:
+  - { key: a, type: light, entity: light.a }
+  - { key: b, type: light, entity: light.b }
+  - { key: c, type: light, entity: light.c }
+  - { key: d, type: cover, entity: cover.d }
+  - { key: e, type: cover, entity: cover.e }
+  - { key: f, type: climate, entity: climate.f }

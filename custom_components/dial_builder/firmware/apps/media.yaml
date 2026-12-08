@@ -1,0 +1,359 @@
+# vars: key, entity, icon, colour, playlists ([{name, uri}])
+# Two sub-pages: ${key}_sub 0 = now playing, 1 = playlists
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ${ [icon, "\U000F0CB8", "\U000F040A", "\U000F03E4", "\U000F04AD", "\U000F04AE"] | unique | list }
+  - id: ${key}_icon_small
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 22
+    glyphs: ["\U000F0CB8"]
+
+globals:
+  - id: ${key}_sub
+    type: int
+    initial_value: '0'
+  - id: ${key}_volume
+    type: int
+    initial_value: '50'
+  - id: ${key}_art_ready
+    type: bool
+    initial_value: 'false'
+  - id: ${key}_sel
+    type: int
+    initial_value: '0'
+  - id: ${key}_names
+    type: std::vector<std::string>
+    initial_value: 'std::vector<std::string>{${ playlists | map(attribute="name") | map("tojson") | join(", ") }}'
+  - id: ${key}_uris
+    type: std::vector<std::string>
+    initial_value: 'std::vector<std::string>{${ playlists | map(attribute="uri") | map("tojson") | join(", ") }}'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_volume_ha
+    entity_id: ${entity}
+    attribute: volume_level
+    on_value:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_volume_send
+          then:
+            - lambda: 'id(${key}_volume) = lroundf(x * 100);'
+            - script.execute: ${key}_refresh
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_refresh
+      - script.execute: idle_timer
+
+  - platform: homeassistant
+    id: ${key}_title
+    entity_id: ${entity}
+    attribute: media_title
+    on_value:
+      - lvgl.label.update:
+          id: ${key}_track_lbl
+          text: !lambda 'return x;'
+
+  - platform: homeassistant
+    id: ${key}_art_url
+    entity_id: ${entity}
+    attribute: entity_picture
+    on_value:
+      - if:
+          condition:
+            lambda: 'return !x.empty();'
+          then:
+            - online_image.set_url:
+                id: ${key}_art
+                url: !lambda |-
+                  std::string u = x;
+                  if (u.rfind("/", 0) == 0) u = "${ha_url}" + u;
+                  auto p = u.find("size=512");
+                  if (p != std::string::npos) u.replace(p, 8, "size=${art_size}");
+                  return u;
+          else:
+            - globals.set:
+                id: ${key}_art_ready
+                value: 'false'
+            - script.execute: ${key}_refresh
+
+binary_sensor:
+  - platform: template
+    id: ${key}_active
+    lambda: |-
+      auto s = id(${key}_state).state;
+      return s == "playing" || s == "paused";
+    on_state:
+      - script.execute: ${key}_refresh
+
+image:
+  - platform: online_image
+    id: ${key}_art
+    url: http://0.0.0.0/placeholder.jpg
+    format: JPEG
+    type: RGB565
+    resize: ${art_size}x${art_size}
+    update_interval: never
+    buffer_size: 32768
+    on_download_finished:
+      - globals.set:
+          id: ${key}_art_ready
+          value: 'true'
+      - lvgl.image.update:
+          id: ${key}_art_img
+          src: ${key}_art
+      - script.execute: ${key}_refresh
+    on_error:
+      - globals.set:
+          id: ${key}_art_ready
+          value: 'false'
+      - script.execute: ${key}_refresh
+
+script:
+  - id: ${key}_show
+    then:
+      - lambda: 'if (id(entering)) id(${key}_sub) = id(${key}_active).state || id(${key}_names).empty() ? 0 : 1;'
+      - if:
+          condition:
+            lambda: 'return id(${key}_sub) == 0;'
+          then:
+            - lvgl.page.show: ${key}_now_page
+          else:
+            - script.execute: ${key}_list_refresh
+            - lvgl.page.show: ${key}_list_page
+
+  - id: ${key}_open
+    parameters:
+      sub: int
+    then:
+      - globals.set:
+          id: ${key}_sub
+          value: !lambda 'return sub;'
+      - script.execute: show_current
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - if:
+          condition:
+            lambda: 'return id(${key}_sub) == 0;'
+          then:
+            - lambda: 'id(${key}_volume) = clamp(id(${key}_volume) + step * 2, 0, 100);'
+            - script.execute: ${key}_refresh
+            - script.execute: ${key}_volume_send
+          else:
+            - lambda: |-
+                int n = id(${key}_names).size();
+                id(${key}_sel) = (id(${key}_sel) + step + n) % n;
+            - script.execute: ${key}_list_refresh
+
+  - id: ${key}_tap
+    then:
+      - if:
+          condition:
+            lambda: 'return id(${key}_sub) == 1;'
+          then:
+            - homeassistant.action:
+                action: music_assistant.play_media
+                data:
+                  entity_id: ${entity}
+                  media_type: playlist
+                  enqueue: replace
+                  media_id: !lambda 'return id(${key}_uris)[id(${key}_sel)];'
+            - script.execute: { id: "${key}_open", sub: 0 }
+
+  - id: ${key}_volume_send
+    mode: restart
+    then:
+      - delay: 300ms
+      - homeassistant.action:
+          action: media_player.volume_set
+          data:
+            entity_id: ${entity}
+            volume_level: !lambda 'return id(${key}_volume) / 100.0f;'
+      - delay: 2s
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_vol_arc
+          value: !lambda 'return id(${key}_volume);'
+      - lvgl.label.update:
+          id: ${key}_vol_lbl
+          text: !lambda 'return str_sprintf("%d%%", id(${key}_volume));'
+      - lvgl.label.update:
+          id: ${key}_play_icon
+          text: !lambda 'return std::string(id(${key}_state).state == "playing" ? "\U000F03E4" : "\U000F040A");'
+      - if:
+          condition:
+            lambda: 'return id(${key}_art_ready) && id(${key}_active).state;'
+          then:
+            - lvgl.widget.show: ${key}_art_img
+          else:
+            - lvgl.widget.hide: ${key}_art_img
+      - if:
+          condition:
+            binary_sensor.is_on: ${key}_active
+          then:
+            - lvgl.widget.show: ${key}_track_lbl
+            - lvgl.widget.hide: ${key}_idle_lbl
+          else:
+            - lvgl.widget.hide: ${key}_track_lbl
+            - lvgl.widget.show: ${key}_idle_lbl
+
+  - id: ${key}_list_refresh
+    then:
+      - lvgl.label.update:
+          id: ${key}_list_lbl
+          text: !lambda 'return id(${key}_names)[id(${key}_sel)];'
+      - lvgl.label.update:
+          id: ${key}_pos_lbl
+          text: !lambda 'return str_sprintf("%d / %d", id(${key}_sel) + 1, (int) id(${key}_names).size());'
+
+lvgl:
+  pages:
+    - id: ${key}_now_page
+      bg_color: 0x000000
+      widgets:
+        - image:
+            id: ${key}_art_img
+            src: ${key}_art
+            align: CENTER
+            radius: 80
+            clip_corner: true
+            hidden: true
+        - arc:
+            id: ${key}_vol_arc
+            align: CENTER
+            width: 236
+            height: 236
+            min_value: 0
+            max_value: 100
+            value: 50
+            adjustable: false
+            indicator:
+              arc_color: ${colour}
+        - label:
+            id: ${key}_idle_lbl
+            align: CENTER
+            y: -20
+            text_font: montserrat_18
+            text_color: 0xAAAAAA
+            text: "Not playing"
+        - label:
+            id: ${key}_track_lbl
+            align: CENTER
+            y: -62
+            width: 130
+            long_mode: SCROLL_CIRCULAR
+            text_align: CENTER
+            text_font: montserrat_14
+            styles: pill
+            hidden: true
+            text: ""
+        - label:
+            id: ${key}_vol_lbl
+            align: CENTER
+            y: -92
+            text_font: montserrat_16
+            styles: pill
+            text: "--%"
+        - button:
+            styles: media_btn
+            x: -58
+            y: 50
+            on_click:
+              - homeassistant.action:
+                  action: media_player.media_previous_track
+                  data:
+                    entity_id: ${entity}
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: ${key}_icon
+                  text: "\U000F04AE"
+        - button:
+            styles: media_btn
+            y: 50
+            on_click:
+              - homeassistant.action:
+                  action: media_player.media_play_pause
+                  data:
+                    entity_id: ${entity}
+            widgets:
+              - label:
+                  id: ${key}_play_icon
+                  align: CENTER
+                  text_font: ${key}_icon
+                  text: "\U000F040A"
+        - button:
+            styles: media_btn
+            x: 58
+            y: 50
+            on_click:
+              - homeassistant.action:
+                  action: media_player.media_next_track
+                  data:
+                    entity_id: ${entity}
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: ${key}_icon
+                  text: "\U000F04AD"
+        - button:
+            styles: media_btn
+            y: 98
+            width: 36
+            height: 36
+            hidden: ${ playlists | length == 0 }
+            on_click:
+              - script.execute: { id: "${key}_open", sub: 1 }
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: ${key}_icon_small
+                  text: "\U000F0CB8"
+
+    - id: ${key}_list_page
+      bg_color: 0x000000
+      widgets:
+        - label:
+            align: CENTER
+            y: -70
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "\U000F0CB8"
+        - label:
+            id: ${key}_list_lbl
+            align: CENTER
+            width: 170
+            long_mode: WRAP
+            text_align: CENTER
+            text_font: ui_font
+            text_color: 0xF2E6B8
+            text: ""
+        - label:
+            id: ${key}_pos_lbl
+            align: CENTER
+            y: 55
+            text_font: ui_font_small
+            text_color: 0xAAAAAA
+            text: ""
+        - label:
+            align: CENTER
+            y: 80
+            text_font: ui_font_small
+            text_color: ${colour}
+            text: "TAP TO PLAY"

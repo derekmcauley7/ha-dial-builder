@@ -1,0 +1,144 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "New M5Stack Dial",
+        "description": "Dial Builder writes an ESPHome config for this Dial into your ESPHome folder. Add entities afterwards with Configure.",
+        "data": {
+          "friendly_name": "Name",
+          "esphome_dir": "ESPHome folder"
+        },
+        "data_description": {
+          "friendly_name": "The ESPHome device name is made from this, for example Kitchen Dial becomes kitchen-dial."
+        },
+        "sections": {
+          "secrets": {
+            "name": "Secret names",
+            "description": "Names of the entries in your ESPHome secrets.yaml. A missing API key is generated for you.",
+            "data": {
+              "wifi_ssid": "Wi-Fi SSID",
+              "wifi_password": "Wi-Fi password",
+              "api_key": "API encryption key"
+            },
+            "data_description": {
+              "api_key": "Leave empty to use the device name followed by _api_key, for example kitchen_dial_api_key."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_name": "The name needs at least one letter or digit.",
+      "folder_not_writable": "The folder does not exist or Home Assistant cannot write to it.",
+      "device_exists": "A config with this device name already exists and was not made by Dial Builder.",
+      "invalid_secret_name": "Secret names may only contain letters, digits and _.",
+      "secrets_unreadable": "Your ESPHome secrets.yaml could not be read.",
+      "missing_wifi_secrets": "Your ESPHome secrets.yaml has no entries with these Wi-Fi secret names. Add them in ESPHome Builder under Secrets first."
+    },
+    "abort": {
+      "already_configured": "This Dial is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dial entities",
+        "description": "**Menu order**\n{apps}\n\n**Voice:** {voice}\n\nChanges are written when you choose Save.",
+        "menu_options": {
+          "add_app": "Add entity",
+          "edit_app": "Edit entity",
+          "remove_app": "Remove entity",
+          "move_app": "Change order",
+          "voice": "Voice screen",
+          "save": "Save and write config"
+        }
+      },
+      "add_app": {
+        "title": "Add entity",
+        "data": {
+          "type": "Type"
+        }
+      },
+      "app": {
+        "title": "Entity settings",
+        "data": {
+          "entity": "Entity",
+          "label": "Label",
+          "icon": "Icon",
+          "colour": "Menu colour",
+          "playlists": "Playlists"
+        },
+        "data_description": {
+          "label": "Shown on the menu. Defaults to the entity name.",
+          "playlists": "Music Assistant playlists to pick from on the Dial."
+        }
+      },
+      "edit_app": {
+        "title": "Edit entity",
+        "data": {
+          "app": "Entity"
+        }
+      },
+      "remove_app": {
+        "title": "Remove entity",
+        "data": {
+          "app": "Entity"
+        }
+      },
+      "move_app": {
+        "title": "Change order",
+        "data": {
+          "app": "Entity",
+          "position": "Position"
+        }
+      },
+      "voice": {
+        "title": "Voice screen",
+        "description": "Shows an animation while the satellite listens, thinks and speaks. Leave the satellite empty to turn this off.",
+        "data": {
+          "satellite": "Assist satellite",
+          "colour": "Status text colour",
+          "frames": "Animation frames",
+          "animation": "Animation (GIF)",
+          "reset_animation": "Use the default animation"
+        },
+        "data_description": {
+          "frames": "More frames look smoother but use more flash. 24 frames use about 1.2 MB.",
+          "animation": "Any GIF. It is resized to 160×160 and sampled down to the frame count."
+        }
+      }
+    },
+    "error": {
+      "unknown_icon": "This icon is not in the bundled Material Design Icons set.",
+      "cover_no_position": "This cover does not support setting a position.",
+      "invalid_gif": "That file is not a GIF."
+    }
+  },
+  "selector": {
+    "app_type": {
+      "options": {
+        "climate": "Heating / climate",
+        "light": "Light",
+        "media": "Music",
+        "cover": "Blinds / cover"
+      }
+    }
+  },
+  "services": {
+    "generate": {
+      "name": "Write config",
+      "description": "Writes the ESPHome config for a Dial.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Dial",
+          "description": "The Dial to write."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_entry": {
+      "message": "That is not a Dial Builder entry."
+    }
+  }
+}

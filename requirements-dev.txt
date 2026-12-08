@@ -1,0 +1,5 @@
+esphome==2026.11.2
+jinja2
+pillow
+pytest
+pyyaml

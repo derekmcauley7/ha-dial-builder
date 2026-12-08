@@ -1,0 +1,54 @@
+{{ header }}
+substitutions:
+  name: {{ s.name }}
+  friendly_name: {{ s.friendly_name|yq }}
+{% if s.media %}
+  ha_url: {{ s.ha_url|yq }}
+  art_size: "{{ s.art_size }}"
+{% endif %}
+
+api:
+  encryption:
+    key: !secret {{ s.api_key_secret }}
+
+wifi:
+  ssid: !secret {{ s.wifi_ssid_secret }}
+  password: !secret {{ s.wifi_password_secret }}
+
+packages:
+  board: !include dial_builder/core/board.yaml
+  theme: !include dial_builder/core/theme.yaml
+  input: !include dial_builder/core/input.yaml
+  navigation: !include dial_builder/{{ s.name }}/navigation.yaml
+{% if s.voice %}
+  frames: !include dial_builder/{{ s.name }}/frames.yaml
+{% endif %}
+{% for a in s.apps %}
+  {{ a.key }}: !include
+    file: dial_builder/apps/{{ a.type }}.yaml
+    vars:
+      key: {{ a.key }}
+      entity: {{ a.entity }}
+      label: {{ a.label|yq }}
+      icon: {{ a.glyph|yq }}
+      colour: "{{ a.colour }}"
+{% if a.type == "climate" %}
+      on_mode: {{ a.on_mode }}
+{% elif a.type == "media" %}
+      playlists:
+{% for p in a.playlists %}
+        - { name: {{ p.name|yq }}, uri: {{ p.uri|yq }} }
+{% else %}
+        []
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% if s.voice %}
+  voice: !include
+    file: dial_builder/apps/voice.yaml
+    vars:
+      satellite: {{ s.voice.satellite }}
+      colour: "{{ s.voice.colour }}"
+      frames: [{{ frames|join(", ") }}]
+{% endif %}
+  custom: !include dial_builder/{{ s.name }}/custom.yaml

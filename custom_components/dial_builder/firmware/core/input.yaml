@@ -1,0 +1,133 @@
+globals:
+  - id: app
+    type: int
+    initial_value: '0'
+  - id: menu_sel
+    type: int
+    initial_value: '0'
+  - id: entering
+    type: bool
+    initial_value: 'false'
+  - id: voice_on
+    type: bool
+    initial_value: 'false'
+  - id: nav_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: swipe_dx
+    type: int
+    initial_value: '0'
+  - id: swipe_dy
+    type: int
+    initial_value: '0'
+  - id: touch_moved
+    type: bool
+    initial_value: 'false'
+
+touchscreen:
+  - platform: ft5x06
+    id: touch
+    i2c_id: internal_i2c
+    address: 0x38
+    on_touch:
+      - lambda: 'id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false;'
+    on_update:
+      - lambda: |-
+          if (touches.empty()) return;
+          const auto &t = touches[0];
+          id(swipe_dx) = (int) t.x - (int) t.x_org;
+          id(swipe_dy) = (int) t.y - (int) t.y_org;
+          if (abs(id(swipe_dx)) > 15 || abs(id(swipe_dy)) > 15) id(touch_moved) = true;
+    on_release:
+      - if:
+          condition:
+            lambda: 'return !id(voice_on) && id(app) != 0;'
+          then:
+            - if:
+                condition:
+                  lambda: 'return id(swipe_dx) > 60 && abs(id(swipe_dy)) < id(swipe_dx) / 2;'
+                then:
+                  - script.execute: go_home
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return !id(touch_moved) && millis() - id(nav_ms) > 400;'
+                      then:
+                        - script.execute: tap
+
+binary_sensor:
+  - platform: gpio
+    id: front_button
+    pin:
+      number: GPIO42
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    on_press:
+      - script.execute: go_home
+
+sensor:
+  - platform: rotary_encoder
+    id: encoder
+    pin_a:
+      number: GPIO40
+      mode: INPUT_PULLUP
+    pin_b:
+      number: GPIO41
+      mode: INPUT_PULLUP
+    on_clockwise:
+      - script.execute: { id: dial_turn, step: 1 }
+    on_anticlockwise:
+      - script.execute: { id: dial_turn, step: -1 }
+
+script:
+  - id: touch_retry
+    then:
+      - repeat:
+          count: 5
+          then:
+            - delay: 2s
+            - if:
+                condition:
+                  lambda: 'return id(touch).is_failed();'
+                then:
+                  - logger.log:
+                      level: WARN
+                      format: Touchscreen did not answer, retrying setup
+                  - lambda: |-
+                      id(touch).reset_to_construction_state();
+                      id(touch).disable_loop();
+                      id(touch).call_setup();
+                      id(touch).enable_loop();
+
+  - id: go_home
+    then:
+      - globals.set:
+          id: app
+          value: '0'
+      - script.execute: show_current
+      - script.execute: idle_timer
+
+  - id: open_app
+    parameters:
+      idx: int
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(touch_moved);'
+          then:
+            - lambda: |-
+                id(menu_sel) = idx;
+                id(app) = idx + 1;
+                id(entering) = true;
+            - script.execute: show_current
+            - globals.set:
+                id: entering
+                value: 'false'
+            - script.execute: idle_timer
+
+  - id: menu_show
+    then:
+      - script.execute: menu_refresh
+      - lvgl.page.show: menu_page

@@ -1,0 +1,118 @@
+{{ header }}
+script:
+  - id: dial_turn
+    parameters:
+      step: int
+    then:
+      - script.execute: idle_timer
+      - lambda: |-
+          switch (id(app)) {
+            case 0: id(menu_turn).execute(step); break;
+{% for a in apps %}
+            case {{ loop.index }}: id({{ a.key }}_turn).execute(step); break;
+{% endfor %}
+          }
+
+  - id: tap
+    then:
+      - script.execute: idle_timer
+      - lambda: |-
+          switch (id(app)) {
+{% for a in apps %}
+            case {{ loop.index }}: id({{ a.key }}_tap).execute(); break;
+{% endfor %}
+          }
+
+  - id: show_current
+    then:
+      - lambda: |-
+          id(nav_ms) = millis();
+{% if voice %}
+          if (id(voice_on)) {
+            id(voice_show).execute();
+            return;
+          }
+{% endif %}
+          switch (id(app)) {
+            case 0: id(menu_show).execute(); break;
+{% for a in apps %}
+            case {{ loop.index }}: id({{ a.key }}_show).execute(); break;
+{% endfor %}
+          }
+
+  - id: idle_timer
+    mode: restart
+    then:
+      - delay: 10s
+{% if media %}
+      - if:
+          condition:
+            lambda: 'return id({{ media.key }}_state).state == "playing" && !(id(app) == {{ media_index }} && id({{ media.key }}_sub) == 0);'
+          then:
+            - globals.set:
+                id: app
+                value: '{{ media_index }}'
+            - script.execute: { id: {{ media.key }}_open, sub: 0 }
+{% endif %}
+
+  - id: menu_turn
+    parameters:
+      step: int
+    then:
+      - lambda: 'id(menu_sel) = (id(menu_sel) + step + {{ apps|length }}) % {{ apps|length }};'
+      - script.execute: menu_refresh
+
+  - id: menu_refresh
+    then:
+      - lambda: |-
+          static const char *const names[] = { {{- apps|map(attribute="label")|map("tojson")|join(", ") -}} };
+          lv_obj_t *icons[] = { {{- apps|map(attribute="key")|map("format_icon_id")|join(", ") -}} };
+          for (int i = 0; i < {{ apps|length }}; i++) {
+            bool on = i == id(menu_sel);
+            lv_obj_set_style_border_width(icons[i], on ? 4 : 0, LV_PART_MAIN);
+            lv_obj_set_style_opa(icons[i], on ? LV_OPA_COVER : LV_OPA_50, LV_PART_MAIN);
+          }
+          lv_label_set_text(id(menu_lbl), names[id(menu_sel)]);
+
+lvgl:
+  pages:
+    - id: menu_page
+      bg_color: 0x000000
+      widgets:
+        - obj:
+            align: CENTER
+            width: 240
+            height: 240
+            bg_opa: TRANSP
+            border_width: 0
+            scrollable: false
+            on_click:
+              - script.execute: { id: open_app, idx: !lambda 'return id(menu_sel);' }
+{% for a, (x, y) in icons %}
+        - obj:
+            id: {{ a.key }}_menu_icon
+            styles: app_icon
+            x: {{ x }}
+            y: {{ y }}
+{% if icon_size != 56 %}
+            width: {{ icon_size }}
+            height: {{ icon_size }}
+            radius: {{ icon_size // 2 }}
+{% endif %}
+            bg_color: {{ a.colour }}
+            scrollable: false
+            on_click:
+              - script.execute: { id: open_app, idx: {{ loop.index0 }} }
+            widgets:
+              - label:
+                  align: CENTER
+                  text_font: {{ a.key }}_icon
+                  text: {{ a.glyph|yq }}
+{% endfor %}
+        - label:
+            id: menu_lbl
+            align: CENTER
+            y: {{ label_y }}
+            text_font: ui_font
+            text_color: 0xF2E6B8
+            text: {{ apps[0].label|yq }}

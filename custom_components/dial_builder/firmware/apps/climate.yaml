@@ -1,0 +1,138 @@
+# vars: key, entity, icon, on_mode
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+globals:
+  - id: ${key}_target
+    type: float
+    initial_value: '19.0'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_target_ha
+    entity_id: ${entity}
+    attribute: temperature
+    on_value:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_send
+          then:
+            - lambda: 'id(${key}_target) = x;'
+            - script.execute: ${key}_refresh
+
+  - platform: homeassistant
+    id: ${key}_current
+    entity_id: ${entity}
+    attribute: current_temperature
+    on_value:
+      - script.execute: ${key}_refresh
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_mode
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_refresh
+
+  - platform: homeassistant
+    id: ${key}_action
+    entity_id: ${entity}
+    attribute: hvac_action
+    on_value:
+      - script.execute: ${key}_refresh
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - lambda: 'id(${key}_target) = clamp(id(${key}_target) + step * 0.5f, 7.0f, 25.0f);'
+      - script.execute: ${key}_refresh
+      - script.execute: ${key}_send
+
+  - id: ${key}_tap
+    then:
+      - homeassistant.action:
+          action: climate.set_hvac_mode
+          data:
+            entity_id: ${entity}
+            hvac_mode: !lambda 'return id(${key}_mode).state == "off" ? "${on_mode}" : "off";'
+
+  - id: ${key}_send
+    mode: restart
+    then:
+      - delay: 1s
+      - homeassistant.action:
+          action: climate.set_temperature
+          data:
+            entity_id: ${entity}
+            temperature: !lambda 'return id(${key}_target);'
+      - delay: 2s
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: !lambda 'return lroundf(id(${key}_target) * 10);'
+          indicator:
+            arc_color: !lambda |-
+              if (id(${key}_mode).state == "off") return lv_color_hex(0x555555);
+              return id(${key}_action).state == "heating" ? lv_color_hex(0xFF4500) : lv_color_hex(0xFFA040);
+      - lvgl.label.update:
+          id: ${key}_target_lbl
+          text: !lambda 'return str_sprintf("%.1f°", id(${key}_target));'
+      - lvgl.label.update:
+          id: ${key}_now_lbl
+          text: !lambda |-
+            float t = id(${key}_current).state;
+            return std::isnan(t) ? std::string("Now --") : str_sprintf("Now %.1f°", t);
+      - lvgl.label.update:
+          id: ${key}_status_lbl
+          text: !lambda |-
+            if (id(${key}_mode).state == "off") return std::string("OFF");
+            return id(${key}_action).state == "heating" ? std::string("HEATING") : std::string("IDLE");
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 70
+            max_value: 250
+            value: 190
+            adjustable: false
+            indicator:
+              arc_color: 0xFFA040
+        - label:
+            id: ${key}_status_lbl
+            align: CENTER
+            y: -55
+            text_font: montserrat_16
+            text_color: 0xAAAAAA
+            text: ""
+        - label:
+            id: ${key}_target_lbl
+            align: CENTER
+            text_font: montserrat_48
+            text: "--"
+        - label:
+            id: ${key}_now_lbl
+            align: CENTER
+            y: 50
+            text_font: montserrat_18
+            text: "Now --"

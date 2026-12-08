@@ -1,0 +1,14 @@
+{
+  "domain": "dial_builder",
+  "name": "Dial Builder",
+  "after_dependencies": ["music_assistant"],
+  "codeowners": ["@derekmcauley7"],
+  "config_flow": true,
+  "dependencies": ["file_upload"],
+  "documentation": "https://github.com/derekmcauley7/ha-dial-builder",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/derekmcauley7/ha-dial-builder/issues",
+  "requirements": ["Jinja2>=3.1", "Pillow>=10.0"],
+  "version": "0.1.0"
+}

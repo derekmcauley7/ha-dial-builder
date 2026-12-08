@@ -1,0 +1,124 @@
+# vars: key, entity, label, icon
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+globals:
+  - id: ${key}_pos
+    type: int
+    initial_value: '0'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_position
+    entity_id: ${entity}
+    attribute: current_position
+    on_value:
+      - script.execute: ${key}_sync
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_sync
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - lambda: 'id(${key}_pos) = clamp(id(${key}_pos) + step * 5, 0, 100);'
+      - script.execute: ${key}_refresh
+      - script.execute: ${key}_send
+
+  - id: ${key}_tap
+    then:
+      - homeassistant.action:
+          action: !lambda |-
+            auto s = id(${key}_state).state;
+            return std::string(s == "opening" || s == "closing" ? "cover.stop_cover" : "cover.toggle");
+          data:
+            entity_id: ${entity}
+
+  - id: ${key}_send
+    mode: restart
+    then:
+      - delay: 600ms
+      - homeassistant.action:
+          action: cover.set_cover_position
+          data:
+            entity_id: ${entity}
+            position: !lambda 'return id(${key}_pos);'
+      - delay: 2s
+
+  - id: ${key}_sync
+    then:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_send
+          then:
+            - lambda: |-
+                float p = id(${key}_position).state;
+                if (!std::isnan(p)) id(${key}_pos) = lroundf(p);
+            - script.execute: ${key}_refresh
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: !lambda 'return id(${key}_pos);'
+      - lvgl.label.update:
+          id: ${key}_pos_lbl
+          text: !lambda 'return id(${key}_pos) > 0 ? str_sprintf("%d%%", id(${key}_pos)) : std::string("SHUT");'
+      - lvgl.label.update:
+          id: ${key}_status_lbl
+          text: !lambda |-
+            auto s = id(${key}_state).state;
+            if (s == "opening") return std::string("OPENING");
+            if (s == "closing") return std::string("CLOSING");
+            return std::string("${label}");
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 100
+            value: 0
+            adjustable: false
+            indicator:
+              arc_color: 0x4FC3F7
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: 0x4FC3F7
+            text: "${icon}"
+        - label:
+            id: ${key}_pos_lbl
+            align: CENTER
+            text_font: montserrat_48
+            text: "--"
+        - label:
+            id: ${key}_status_lbl
+            align: CENTER
+            y: 50
+            text_font: montserrat_16
+            text_color: 0xAAAAAA
+            text: ""

@@ -1,0 +1,36 @@
+name: kitchen-dial
+friendly_name: Kitchen Dial
+esphome_dir: build/esphome
+ha_url: http://192.168.0.118:8123
+secrets:
+  api_key: dial_api_key
+apps:
+  - key: heat
+    type: climate
+    entity: climate.home_heating
+    label: Heating
+    icon: mdi:thermometer
+    colour: "0x3B8EDB"
+  - key: music
+    type: media
+    entity: media_player.home_assistant_voice_pe
+    label: Music
+    icon: mdi:playlist-music
+    colour: "0x3FA34D"
+    playlists:
+      - { name: All favorited tracks, uri: "library://playlist/1" }
+      - { name: gym, uri: "library://playlist/93" }
+  - key: main
+    type: light
+    entity: light.main_kitchen_lights
+    label: Main lights
+    icon: mdi:ceiling-light
+    colour: "0xE8A41C"
+  - key: table
+    type: light
+    entity: light.kitchen_table_lights
+    label: Table lights
+    icon: mdi:lamp
+    colour: "0xE8642C"
+voice:
+  satellite: assist_satellite.home_assistant_voice_0a7b8e_assist_satellite

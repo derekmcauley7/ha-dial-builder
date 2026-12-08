@@ -1,0 +1,56 @@
+# vars: satellite, frames (image ids), colour
+text_sensor:
+  - platform: homeassistant
+    id: voice_state
+    entity_id: ${satellite}
+    on_value:
+      - if:
+          condition:
+            lambda: 'return x == "listening" || x == "processing" || x == "responding";'
+          then:
+            - script.stop: voice_end
+            - globals.set:
+                id: voice_on
+                value: 'true'
+            - lvgl.label.update:
+                id: voice_lbl
+                text: !lambda |-
+                  if (x == "listening") return std::string("LISTENING");
+                  if (x == "processing") return std::string("THINKING");
+                  return std::string("SPEAKING");
+            - script.execute: show_current
+          else:
+            - script.execute: voice_end
+
+script:
+  - id: voice_show
+    then:
+      - lvgl.page.show: voice_page
+
+  - id: voice_end
+    mode: restart
+    then:
+      - delay: 2s
+      - globals.set:
+          id: voice_on
+          value: 'false'
+      - script.execute: show_current
+      - script.execute: idle_timer
+
+lvgl:
+  pages:
+    - id: voice_page
+      bg_color: 0x000000
+      widgets:
+        - animimg:
+            id: voice_img
+            align: CENTER
+            duration: 2s
+            src: ${frames}
+        - label:
+            id: voice_lbl
+            align: CENTER
+            y: 95
+            text_font: montserrat_14
+            text_color: ${colour}
+            text: ""

@@ -1,0 +1,54 @@
+font:
+  - id: ui_font
+    file: &space_mono
+      type: web
+      url: https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/SpaceMono-Bold.ttf
+    size: 22
+  - id: ui_font_small
+    file: *space_mono
+    size: 14
+
+lvgl:
+  displays: round_display
+  touchscreens: touch
+  buffer_size: 25%
+  theme:
+    label:
+      text_color: 0xFFFFFF
+    arc:
+      arc_width: 10
+      arc_color: 0x262626
+      indicator:
+        arc_width: 10
+      knob:
+        bg_opa: TRANSP
+  style_definitions:
+    - id: pill
+      bg_color: 0x000000
+      bg_opa: 60%
+      radius: 10
+      pad_left: 8
+      pad_right: 8
+      pad_top: 2
+      pad_bottom: 2
+    - id: media_btn
+      align: CENTER
+      width: 50
+      height: 50
+      radius: 25
+      bg_color: 0x000000
+      bg_opa: 60%
+      shadow_width: 0
+      border_width: 0
+      pad_all: 0
+    - id: app_icon
+      align: CENTER
+      width: 56
+      height: 56
+      radius: 28
+      border_color: 0xFFFFFF
+      border_width: 0
+      pad_all: 0
+
+substitutions:
+  mdi_font_url: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf

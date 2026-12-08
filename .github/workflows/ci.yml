@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install jinja2 pillow pytest pyyaml
+      - run: python -m pytest -q tests
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-ha.txt
+      - run: python -m pytest -q tests_ha
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands
+
+  firmware:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [examples/kitchen-dial.yaml, tests/specs/five.yaml, tests/specs/six.yaml]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.esphome
+            ~/.platformio
+            build/esphome/.esphome
+          key: esphome-2026.11.2-${{ hashFiles(matrix.spec) }}
+          restore-keys: esphome-2026.11.2-
+      - name: Generate
+        run: python tools/generate.py ${{ matrix.spec }} --esphome-dir build/esphome
+      - name: Secrets
+        run: |
+          key=$(head -c32 /dev/urandom | base64)
+          printf 'wifi_ssid: ci\nwifi_password: ci-password\napi_key: "%s"\ndial_api_key: "%s"\n' "$key" "$key" > build/esphome/secrets.yaml
+      - name: Config
+        run: |
+          cd build/esphome
+          esphome config "$(python -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' ../../${{ matrix.spec }}).yaml"
+      - name: Compile
+        run: |
+          cd build/esphome
+          esphome compile "$(python -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' ../../${{ matrix.spec }}).yaml"
