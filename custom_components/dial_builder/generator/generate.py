@@ -44,8 +44,8 @@ _env.filters["yq"] = yq
 _env.filters["format_icon_id"] = lambda key: f"id({key}_menu_icon)"
 
 
-def menu_layout(count: int) -> tuple[list[tuple[int, int]], int]:
-    """Icon centres on an arc over the top of the screen, and the icon diameter."""
+def menu_layout(count: int) -> tuple[list[tuple[int, int]], int, int]:
+    """Icon centres on an arc over the top of the screen, the icon diameter and the menu label's y offset."""
     spacing, size = 48.0, ICON_SIZE
     if (count - 1) * spacing > 180:
         spacing = 180 / (count - 1)
@@ -55,13 +55,13 @@ def menu_layout(count: int) -> tuple[list[tuple[int, int]], int]:
     for i in range(count):
         a = math.radians(start + i * spacing)
         points.append((round(RING_RADIUS * math.cos(a)), round(RING_RADIUS * math.sin(a))))
-    return points, size
+    return points, size, max(28, max(y for _, y in points) + size // 2 + 16)
 
 
 def render(spec: Spec) -> dict[str, str]:
     """Text files for this Dial, keyed by path relative to the ESPHome folder."""
     media = spec.media
-    points, size = menu_layout(len(spec.apps))
+    points, size, label_y = menu_layout(len(spec.apps))
     files = {
         f"{spec.name}.yaml": _env.get_template("device.yaml.j2").render(
             header=f"{HEADER} Put your own config in dial_builder/{spec.name}/custom.yaml.",
@@ -76,7 +76,7 @@ def render(spec: Spec) -> dict[str, str]:
             media_index=spec.apps.index(media) + 1 if media else 0,
             icons=list(zip(spec.apps, points, strict=True)),
             icon_size=size,
-            label_y=max(28, max(y for _, y in points) + size // 2 + 16),
+            label_y=label_y,
         ),
     }
     if spec.voice:

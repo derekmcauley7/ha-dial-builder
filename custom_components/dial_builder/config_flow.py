@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import os
 import re
 import secrets
-import shutil
 import unicodedata
 from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
 import yaml
-from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
@@ -33,28 +30,17 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
 )
-from PIL import Image
 
 from .const import CONF_APPS, CONF_ESPHOME_DIR, CONF_SECRETS, CONF_VOICE, DOMAIN
-from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES, RESERVED_KEYS, SpecError, glyph
+from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, rgb
+from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
-
-COVER_SET_POSITION = 4
-DEFAULT_VOICE_COLOUR = "0x4FC3F7"
 
 
 def _slug(text: str) -> str:
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:31].rstrip("-")
-
-
-def _hex(rgb: list[int]) -> str:
-    return "0x" + "".join(f"{c:02X}" for c in rgb)
-
-
-def _rgb(colour: str) -> list[int]:
-    return list(bytes.fromhex(colour[2:]))
 
 
 def _prepare_folder(esphome_dir: str, name: str, names: dict[str, str]) -> tuple[str, str] | None:
@@ -227,53 +213,16 @@ class DialBuilderOptionsFlow(OptionsFlow):
             ),
         )
 
-    async def _library_playlists(self) -> list[dict] | None:
-        entries = self.hass.config_entries.async_loaded_entries("music_assistant")
-        if not entries:
-            return None
-        response = await self.hass.services.async_call(
-            "music_assistant",
-            "get_library",
-            {"config_entry_id": entries[0].entry_id, "media_type": "playlist", "limit": 500},
-            blocking=True,
-            return_response=True,
-        )
-        return [{"name": p["name"].strip() or p["uri"], "uri": p["uri"]} for p in response["items"]]
-
     async def async_step_app(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         meta = APP_TYPES[self._type]
         current = self.apps[self._index] if self._index is not None else {}
         errors: dict[str, str] = {}
         if self._type == "media" and self._playlists is None:
-            self._playlists = await self._library_playlists() or []
+            self._playlists = await library_playlists(self.hass) or []
 
         if user_input is not None:
-            entity = user_input["entity"]
-            state = self.hass.states.get(entity)
-            try:
-                await self.hass.async_add_executor_job(glyph, user_input["icon"])
-            except SpecError:
-                errors["icon"] = "unknown_icon"
-            if self._type == "cover" and not (
-                state and state.attributes.get("supported_features", 0) & COVER_SET_POSITION
-            ):
-                errors["entity"] = "cover_no_position"
-            if not errors:
-                label = (user_input.get("label") or (state.name if state else entity.split(".", 1)[1])).upper()
-                app = {
-                    "key": current.get("key") or self._new_key(label),
-                    "type": self._type,
-                    "entity": entity,
-                    "label": label,
-                    "icon": user_input["icon"],
-                    "colour": _hex(user_input["colour"]),
-                }
-                if self._type == "climate":
-                    modes = [m for m in (state.attributes.get("hvac_modes", []) if state else []) if m != "off"]
-                    app["on_mode"] = "heat" if "heat" in modes or not modes else modes[0]
-                if self._type == "media":
-                    chosen = set(user_input.get("playlists", []))
-                    app["playlists"] = [p for p in self._playlists if p["uri"] in chosen]
+            app, errors = await build_app(self.hass, self._type, user_input, current, self.apps, self._playlists or [])
+            if app:
                 if self._index is None:
                     self.apps.append(app)
                 else:
@@ -285,7 +234,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
             vol.Required("entity"): EntitySelector(EntitySelectorConfig(domain=meta["domain"])),
             vol.Optional("label"): TextSelector(),
             vol.Required("icon", default=meta["icon"]): IconSelector(),
-            vol.Required("colour", default=_rgb(meta["colour"])): ColorRGBSelector(),
+            vol.Required("colour", default=rgb(meta["colour"])): ColorRGBSelector(),
         }
         if self._type == "media" and self._playlists:
             fields[vol.Optional("playlists", default=[])] = SelectSelector(
@@ -298,7 +247,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
         suggested = user_input or (
             {
                 **current,
-                "colour": _rgb(current["colour"]),
+                "colour": rgb(current["colour"]),
                 "playlists": [p["uri"] for p in current.get("playlists", [])],
             }
             if current
@@ -311,37 +260,11 @@ class DialBuilderOptionsFlow(OptionsFlow):
             description_placeholders={"type": self._type},
         )
 
-    def _new_key(self, text: str) -> str:
-        base = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:12] or "app"
-        if not base[0].isalpha():
-            base = "a" + base[:11]
-        taken = {a["key"] for a in self.apps} | RESERVED_KEYS
-        key, n = base, 2
-        while key in taken:
-            key, n = f"{base}_{n}", n + 1
-        return key
-
     async def async_step_voice(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         current = self._voice or {}
         if user_input is not None:
-            if not user_input.get("satellite"):
-                self._voice = None
-                return await self.async_step_init()
-            voice = {
-                "satellite": user_input["satellite"],
-                "colour": _hex(user_input["colour"]),
-                "frames": int(user_input["frames"]),
-            }
-            if user_input.get("reset_animation"):
-                voice["gif"] = "default"
-            elif file_id := user_input.get("animation"):
-                if digest := await self.hass.async_add_executor_job(self._store_gif, file_id):
-                    voice["animation"] = digest
-                else:
-                    errors["animation"] = "invalid_gif"
-            elif "animation" in current and current.get("gif") != "default":
-                voice["animation"] = current["animation"]
+            voice, errors = await build_voice(self.hass, dict(self.config_entry.data), user_input, self._voice)
             if not errors:
                 self._voice = voice
                 return await self.async_step_init()
@@ -349,7 +272,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Optional("satellite"): EntitySelector(EntitySelectorConfig(domain="assist_satellite")),
-                vol.Required("colour", default=_rgb(current.get("colour", DEFAULT_VOICE_COLOUR))): ColorRGBSelector(),
+                vol.Required("colour", default=rgb(current.get("colour", DEFAULT_VOICE_COLOUR))): ColorRGBSelector(),
                 vol.Required("frames", default=current.get("frames", 24)): NumberSelector(
                     NumberSelectorConfig(min=4, max=MAX_FRAMES, step=1, mode=NumberSelectorMode.SLIDER)
                 ),
@@ -362,17 +285,3 @@ class DialBuilderOptionsFlow(OptionsFlow):
             data_schema=self.add_suggested_values_to_schema(schema, {"satellite": current.get("satellite")}),
             errors=errors,
         )
-
-    def _store_gif(self, file_id: str) -> str | None:
-        data = self.config_entry.data
-        target = Path(data[CONF_ESPHOME_DIR]) / "dial_builder" / data["name"] / "animation.gif"
-        with process_uploaded_file(self.hass, file_id) as path:
-            try:
-                with Image.open(path) as img:
-                    if img.format != "GIF":
-                        return None
-            except OSError:
-                return None
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
-        return hashlib.sha256(target.read_bytes()).hexdigest()[:16]

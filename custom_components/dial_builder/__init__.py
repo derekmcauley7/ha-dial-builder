@@ -74,6 +74,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         handle_generate,
         schema=vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string}),
     )
+    from .panel import async_setup_panel
+
+    await async_setup_panel(hass)
     return True
 
 

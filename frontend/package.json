@@ -1,0 +1,16 @@
+{
+  "name": "dial-builder-panel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/dial-builder-panel.ts --bundle --format=esm --minify --target=es2021 --outfile=../custom_components/dial_builder/frontend/dial-builder-panel.js",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lit": "^3.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}

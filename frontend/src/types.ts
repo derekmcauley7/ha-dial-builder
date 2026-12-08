@@ -1,0 +1,82 @@
+export interface HassEntity {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, any>;
+}
+
+export interface Hass {
+  states: Record<string, HassEntity>;
+  callWS<T>(msg: Record<string, unknown>): Promise<T>;
+  fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
+  localize(key: string, ...args: unknown[]): string;
+  loadBackendTranslation(category: string, integration?: string): Promise<unknown>;
+}
+
+export interface Playlist {
+  name: string;
+  uri: string;
+}
+
+export interface StoredApp {
+  key: string;
+  type: string;
+  entity: string;
+  label: string;
+  icon: string;
+  colour: string;
+  playlists?: Playlist[];
+}
+
+export interface StoredVoice {
+  satellite: string;
+  colour: string;
+  frames: number;
+  animation?: string;
+  gif?: string;
+}
+
+export interface Dial {
+  entry_id: string;
+  title: string;
+  name: string;
+  apps: StoredApp[];
+  voice: StoredVoice | null;
+}
+
+export interface Layout {
+  points: [number, number][];
+  size: number;
+  label_y: number;
+}
+
+export interface Meta {
+  types: Record<string, { domain: string; icon: string; colour: string }>;
+  max_apps: number;
+  max_frames: number;
+  layouts: Record<string, Layout>;
+  voice_colour: string;
+  esphome_dir: string;
+}
+
+export interface EditApp {
+  key?: string;
+  type: string;
+  entity: string;
+  label: string;
+  icon: string;
+  colour: string;
+  playlists: string[];
+}
+
+export interface EditVoice {
+  enabled: boolean;
+  satellite: string;
+  colour: string;
+  frames: number;
+  customAnimation: boolean;
+  animation?: string;
+  animationName?: string;
+  reset: boolean;
+}
+
+export type Errors = Record<string, Record<string, string> | string>;

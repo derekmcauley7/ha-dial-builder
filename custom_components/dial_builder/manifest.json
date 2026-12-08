@@ -1,15 +1,15 @@
 {
   "domain": "dial_builder",
   "name": "Dial Builder",
-  "after_dependencies": ["music_assistant"],
+  "after_dependencies": ["frontend", "music_assistant", "panel_custom"],
   "categories": ["diy_makers.boards_hardware", "buttons_remotes"],
   "codeowners": ["@derekmcauley7"],
   "config_flow": true,
-  "dependencies": ["file_upload"],
+  "dependencies": ["file_upload", "http", "websocket_api"],
   "documentation": "https://github.com/derekmcauley7/ha-dial-builder",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/derekmcauley7/ha-dial-builder/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

@@ -22,12 +22,12 @@ def test_kitchen_matches_golden(kitchen):
 
 
 def test_four_icons_match_hand_tuned_layout():
-    assert menu_layout(4) == ([(-82, -27), (-35, -79), (35, -79), (82, -27)], 56)
+    assert menu_layout(4) == ([(-82, -27), (-35, -79), (35, -79), (82, -27)], 56, 28)
 
 
 @pytest.mark.parametrize("count", range(1, 7))
 def test_icons_never_overlap(count):
-    points, size = menu_layout(count)
+    points, size, _ = menu_layout(count)
     for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
         assert math.dist((x1, y1), (x2, y2)) >= size
     assert all(y <= 0 for _, y in points)

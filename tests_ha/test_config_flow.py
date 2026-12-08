@@ -184,7 +184,7 @@ async def test_voice_upload(hass, entry, esphome_dir, tmp_path):
 
     flow = await _options(hass, entry)
     await _menu(hass, flow, "voice")
-    with patch("custom_components.dial_builder.config_flow.process_uploaded_file", fake_upload):
+    with patch("custom_components.dial_builder.dial.process_uploaded_file", fake_upload):
         result = await hass.config_entries.options.async_configure(
             flow,
             {

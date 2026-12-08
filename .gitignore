@@ -8,3 +8,4 @@ build/
 /jarvis.gif
 .pytest_cache/
 .ruff_cache/
+node_modules/

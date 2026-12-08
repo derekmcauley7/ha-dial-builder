@@ -1,5 +1,7 @@
 # Dial Builder
 
+[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=derekmcauley7&repository=ha-dial-builder&category=integration)
+
 Design an [M5Stack Dial v1.1](https://docs.m5stack.com/en/core/M5Dial) interface from the Home Assistant UI. Pick the entities you want on the Dial's menu, choose icons and colours, and Dial Builder writes a complete ESPHome config. Install it from ESPHome Builder and you're done — no YAML.
 
 ## Features
@@ -21,14 +23,22 @@ Design an [M5Stack Dial v1.1](https://docs.m5stack.com/en/core/M5Dial) interface
 
 ## Install
 
-**HACS:** HACS → ⋮ → Custom repositories → add `https://github.com/derekmcauley7/ha-dial-builder` as an Integration, then download **Dial Builder** and restart Home Assistant.
+**HACS:** click the button below, then download **Dial Builder** and restart Home Assistant.
+
+[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=derekmcauley7&repository=ha-dial-builder&category=integration)
+
+Or add it by hand: HACS → ⋮ → Custom repositories → `https://github.com/derekmcauley7/ha-dial-builder` as an Integration.
 
 **Manual:** copy `custom_components/dial_builder` into your Home Assistant `config/custom_components/` folder and restart.
 
 ## Set up a Dial
 
-1. **Settings → Devices & services → Add integration → Dial Builder.** Give the Dial a name. Your Wi-Fi secrets must already exist in ESPHome's `secrets.yaml`; an API encryption key is generated for you.
-2. Open **Configure** and add entities, set their order, and optionally set up the voice screen. Choose **Save and write config**.
+1. [![Open your Home Assistant instance and start setting up Dial Builder.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dial_builder)
+
+   Or go to **Settings → Devices & services → Add integration → Dial Builder.** Give the Dial a name. Your Wi-Fi secrets must already exist in ESPHome's `secrets.yaml`; an API encryption key is generated for you.
+2. Open **Dial Builder** in the sidebar. Add entities, drag them around the ring to set the order, pick icons and colours, and optionally set up the voice screen. Choose **Save and write config**.
+
+   Prefer forms? **Configure** on the integration does the same thing. More Dials can be created from the panel with **+ New Dial**.
 3. In **ESPHome Builder**, the new device appears. Choose **Install** — use a USB cable the first time, **Wirelessly** after that.
 4. Add the Dial in **Settings → Devices & services → ESPHome**, then open its **Configure** and tick **Allow the device to perform Home Assistant actions**.
 
@@ -57,6 +67,12 @@ python tools/generate.py examples/kitchen-dial.yaml --esphome-dir /path/to/espho
 pip install -r requirements-dev.txt -r requirements-ha.txt
 python -m pytest tests tests_ha
 ruff check . && ruff format --check .
+```
+
+The panel is Lit + TypeScript in `frontend/`. The built bundle is committed so HACS installs work without a build step:
+
+```
+cd frontend && npm ci && npm run build
 ```
 
 CI also compiles the firmware for three sample configs with ESPHome.
