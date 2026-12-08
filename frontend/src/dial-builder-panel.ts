@@ -8,6 +8,7 @@ const toHash = (colour: string) => "#" + colour.replace(/^0x/i, "").toLowerCase(
 
 function toEdit(app: StoredApp): EditApp {
   return {
+    styled: true,
     key: app.key,
     type: app.type,
     entity: app.entity,
@@ -81,7 +82,7 @@ class DialBuilderPanel extends LitElement {
   updated() {
     if (this.hass && !this.loaded) {
       this.loaded = true;
-      Promise.all(["options", "config", "selector"].map((c) => this.hass.loadBackendTranslation(c, DOMAIN))).then(
+      Promise.all(["config_subentries", "selector"].map((c) => this.hass.loadBackendTranslation(c, DOMAIN))).then(
         () => this.requestUpdate(),
       );
       this.load();
@@ -96,13 +97,13 @@ class DialBuilderPanel extends LitElement {
     const { dials, meta } = await this.hass.callWS<{ dials: Dial[]; meta: Meta }>({ type: "dial_builder/list" });
     this.dials = dials;
     this.meta = meta;
-    const target = dials.find((d) => d.entry_id === (select || this.current)) || dials[0];
+    const target = dials.find((d) => d.dial_id === (select || this.current)) || dials[0];
     if (target) this.open(target);
     else this.creating = true;
   }
 
   private open(dial: Dial) {
-    this.current = dial.entry_id;
+    this.current = dial.dial_id;
     this.apps = dial.apps.map(toEdit);
     this.voice = toEditVoice(dial.voice, this.meta!);
     this.selected = 0;
@@ -113,7 +114,7 @@ class DialBuilderPanel extends LitElement {
   }
 
   private switchTo(dial: Dial) {
-    if (dial.entry_id === this.current) return;
+    if (dial.dial_id === this.current) return;
     if (this.dirty && !confirm("Discard unsaved changes to this Dial?")) return;
     this.creating = false;
     this.open(dial);
@@ -131,12 +132,23 @@ class DialBuilderPanel extends LitElement {
     this.message = "";
   }
 
-  private addApp(type: string) {
-    const meta = this.meta!.types[type];
-    this.apps = [...this.apps, { type, entity: "", label: "", icon: meta.icon, colour: toHash(meta.colour), playlists: [] }];
+  private addApp() {
+    this.apps = [...this.apps, { type: "", entity: "", label: "", icon: "mdi:help-circle", colour: "#666666", playlists: [] }];
     this.selected = this.apps.length - 1;
-    if (type === "media") this.loadPlaylists();
     this.change();
+  }
+
+  private chooseEntity(entity: string) {
+    const app = this.apps[this.selected];
+    const type = this.meta!.domain_types[entity.split(".")[0]] || "";
+    const patch: Partial<EditApp> = { entity, type };
+    if (type && (!app.styled || type !== app.type)) {
+      const meta = this.meta!.types[type];
+      patch.icon = this.hass.states[entity]?.attributes.icon || meta.icon;
+      patch.colour = toHash(meta.colour);
+    }
+    if (type === "media") this.loadPlaylists();
+    this.updateApp(patch);
   }
 
   private updateApp(patch: Partial<EditApp>) {
@@ -184,8 +196,8 @@ class DialBuilderPanel extends LitElement {
     try {
       const result = await this.hass.callWS<{ errors?: Errors; apps?: StoredApp[]; voice?: StoredVoice | null }>({
         type: "dial_builder/save",
-        entry_id: this.current,
-        apps: this.apps.map((a) => ({ ...a, playlists: a.type === "media" ? a.playlists : undefined })),
+        dial_id: this.current,
+        apps: this.apps.map(({ styled, ...a }) => ({ ...a, playlists: a.type === "media" ? a.playlists : undefined })),
         voice: voice.enabled
           ? {
               satellite: voice.satellite,
@@ -202,7 +214,7 @@ class DialBuilderPanel extends LitElement {
         if (first !== undefined) this.selected = Number(first);
         return;
       }
-      const dial = this.dials.find((d) => d.entry_id === this.current)!;
+      const dial = this.dials.find((d) => d.dial_id === this.current)!;
       dial.apps = result.apps!;
       dial.voice = result.voice ?? null;
       this.open(dial);
@@ -216,13 +228,10 @@ class DialBuilderPanel extends LitElement {
 
   private async create() {
     const form = this.createForm;
-    const secrets: Record<string, string> = {};
-    for (const key of ["wifi_ssid", "wifi_password", "api_key"]) if (form[key]) secrets[key] = form[key];
-    const result = await this.hass.callWS<{ entry_id?: string; errors?: Record<string, string> }>({
+    const result = await this.hass.callWS<{ dial_id?: string; errors?: Record<string, string> }>({
       type: "dial_builder/create",
       friendly_name: form.friendly_name || "",
-      esphome_dir: form.esphome_dir || this.meta!.esphome_dir,
-      secrets,
+      ...(form.api_key ? { api_key: form.api_key } : {}),
     });
     if (result.errors) {
       this.errors = { create: result.errors };
@@ -231,24 +240,24 @@ class DialBuilderPanel extends LitElement {
     this.creating = false;
     this.createForm = {};
     this.errors = {};
-    await this.load(result.entry_id);
+    await this.load(result.dial_id);
   }
 
-  private error(code: string, scope = "options"): string {
+  private error(code: string, scope = "config_subentries.dial"): string {
     if (code === "required") return "Choose an entity.";
     if (code === "upload_failed") return "The upload failed.";
-    return this.t(`${scope}.error.${code}`, this.t(`config.abort.${code}`, code));
+    return this.t(`${scope}.error.${code}`, code);
   }
 
-  private entities(domain: string) {
+  private entities(domains: string[]) {
     return Object.values(this.hass.states)
-      .filter((s) => s.entity_id.startsWith(domain + "."))
+      .filter((s) => domains.includes(s.entity_id.split(".")[0]))
       .sort((a, b) => a.entity_id.localeCompare(b.entity_id));
   }
 
-  private entityList(id: string, domain: string) {
+  private entityList(id: string, domains: string[]) {
     return html`<datalist id=${id}>
-      ${this.entities(domain).map(
+      ${this.entities(domains).map(
         (s) => html`<option value=${s.entity_id}>${s.attributes.friendly_name || s.entity_id}</option>`,
       )}
     </datalist>`;
@@ -264,7 +273,7 @@ class DialBuilderPanel extends LitElement {
       <div class="tabs">
         ${this.dials.map(
           (d) => html`<button
-            class="tab ${!this.creating && d.entry_id === this.current ? "active" : ""}"
+            class="tab ${!this.creating && d.dial_id === this.current ? "active" : ""}"
             @click=${() => this.switchTo(d)}
           >
             ${d.title}
@@ -289,23 +298,23 @@ class DialBuilderPanel extends LitElement {
           placeholder=${placeholder}
           @input=${(e: Event) => (this.createForm = { ...form, [key]: (e.target as HTMLInputElement).value })}
         />
-        ${errors[key] ? html`<span class="error">${this.error(errors[key], "config")}</span>` : nothing}
+        ${errors[key] ? html`<span class="error">${this.error(errors[key])}</span>` : nothing}
       </label>
     `;
     return html`<div class="card narrow">
       <h2>New Dial</h2>
-      <p class="hint">${this.t("config.step.user.description", "")}</p>
       ${field("friendly_name", "Name", "Kitchen Dial")}
-      ${field("esphome_dir", "ESPHome folder", this.meta!.esphome_dir)}
+      <p class="hint">${this.t("config_subentries.dial.step.user.data_description.friendly_name", "")}</p>
       <details>
-        <summary>Secret names</summary>
-        <p class="hint">${this.t("config.step.user.sections.secrets.description", "")}</p>
-        ${field("wifi_ssid", "Wi-Fi SSID", "wifi_ssid")} ${field("wifi_password", "Wi-Fi password", "wifi_password")}
-        ${field("api_key", "API encryption key", "generated for you")}
+        <summary>API key</summary>
+        ${field("api_key", "API key secret name", "generated for you")}
+        <p class="hint">${this.t("config_subentries.dial.step.user.data_description.api_key", "")}</p>
       </details>
-      ${errors.base ? html`<p class="error">${this.error(errors.base, "config")}</p>` : nothing}
+      ${errors.base ? html`<p class="error">${this.error(errors.base)}</p>` : nothing}
       <div class="actions">
-        ${this.dials.length ? html`<button class="secondary" @click=${() => (this.creating = false)}>Cancel</button>` : nothing}
+        ${this.dials.length
+          ? html`<button class="secondary" @click=${() => (this.creating = false)}>Cancel</button>`
+          : nothing}
         <button class="primary" ?disabled=${!form.friendly_name} @click=${this.create}>Create</button>
       </div>
     </div>`;
@@ -357,7 +366,7 @@ class DialBuilderPanel extends LitElement {
           >
             <span class="handle">⠿</span>
             <span class="swatch" style="background:${a.colour}"><ha-icon .icon=${a.icon}></ha-icon></span>
-            <span class="name">${a.label || a.entity || "New " + this.typeName(a.type)}</span>
+            <span class="name">${a.label || a.entity || "New entity"}</span>
             ${this.errors[String(i)] ? html`<span class="badge">!</span>` : nothing}
             <button class="icon-btn" title="Remove" @click=${(e: Event) => (e.stopPropagation(), this.removeApp(i))}>
               ✕
@@ -365,13 +374,7 @@ class DialBuilderPanel extends LitElement {
           </li>`,
         )}
       </ol>
-      <div class="add">
-        ${Object.keys(this.meta!.types).map(
-          (type) => html`<button class="secondary" ?disabled=${full} @click=${() => this.addApp(type)}>
-            + ${this.typeName(type)}
-          </button>`,
-        )}
-      </div>
+      <button class="secondary" ?disabled=${full} @click=${this.addApp}>+ Add entity</button>
     </div>`;
   }
 
@@ -381,22 +384,26 @@ class DialBuilderPanel extends LitElement {
 
   private renderEditor() {
     const app = this.apps[this.selected];
-    const domain = this.meta!.types[app.type].domain;
     const errors = (this.errors[String(this.selected)] || {}) as Record<string, string>;
     const err = (key: string) =>
       errors[key] ? html`<span class="error">${this.error(errors[key])}</span>` : nothing;
+    const unsupported = app.entity && !app.type;
     return html`<div class="card">
-      <h2>${this.typeName(app.type)}</h2>
+      <h2>${app.type ? this.typeName(app.type) : "New entity"}</h2>
       <label>
         Entity
         <input
           list="entities"
           .value=${app.entity}
-          placeholder="${domain}.…"
-          @change=${(e: Event) => this.updateApp({ entity: (e.target as HTMLInputElement).value.trim() })}
+          placeholder="Search entities"
+          @change=${(e: Event) => this.chooseEntity((e.target as HTMLInputElement).value.trim())}
         />
-        ${this.entityList("entities", domain)} ${err("entity")}
+        ${this.entityList("entities", Object.keys(this.meta!.domain_types))}
+        ${unsupported ? html`<span class="error">${this.error("unsupported_entity")}</span>` : err("entity")}
       </label>
+      ${this.meta!.types[app.type]?.holds
+        ? html`<p class="hint">Long-press the Dial's screen to lock or unlock. A tap only shows a hint.</p>`
+        : nothing}
       <label>
         Label
         <input
@@ -412,7 +419,7 @@ class DialBuilderPanel extends LitElement {
             <ha-icon .icon=${app.icon}></ha-icon>
             <input
               .value=${app.icon}
-              @change=${(e: Event) => this.updateApp({ icon: (e.target as HTMLInputElement).value.trim() })}
+              @change=${(e: Event) => this.updateApp({ icon: (e.target as HTMLInputElement).value.trim(), styled: true })}
             />
           </span>
           ${err("icon")}
@@ -422,7 +429,7 @@ class DialBuilderPanel extends LitElement {
           <input
             type="color"
             .value=${app.colour}
-            @input=${(e: Event) => this.updateApp({ colour: (e.target as HTMLInputElement).value })}
+            @input=${(e: Event) => this.updateApp({ colour: (e.target as HTMLInputElement).value, styled: true })}
           />
         </label>
       </div>
@@ -478,7 +485,7 @@ class DialBuilderPanel extends LitElement {
                 placeholder="assist_satellite.…"
                 @change=${(e: Event) => this.updateVoice({ satellite: (e.target as HTMLInputElement).value.trim() })}
               />
-              ${this.entityList("satellites", "assist_satellite")}
+              ${this.entityList("satellites", ["assist_satellite"])}
             </label>
             <div class="row">
               <label class="grow">
@@ -713,11 +720,6 @@ class DialBuilderPanel extends LitElement {
     .badge {
       color: var(--error-color);
       font-weight: 700;
-    }
-    .add {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
     }
     button {
       font: inherit;

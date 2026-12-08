@@ -41,6 +41,20 @@ _env = Environment(
     keep_trailing_newline=True,
 )
 _env.filters["yq"] = yq
+
+
+def yv(value) -> str:
+    """A YAML flow value: strings quoted, lists and dicts inline."""
+    if isinstance(value, str):
+        return yq(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(yv(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{k}: {yv(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+_env.filters["yv"] = yv
 _env.filters["format_icon_id"] = lambda key: f"id({key}_menu_icon)"
 
 

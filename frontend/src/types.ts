@@ -36,7 +36,7 @@ export interface StoredVoice {
 }
 
 export interface Dial {
-  entry_id: string;
+  dial_id: string;
   title: string;
   name: string;
   apps: StoredApp[];
@@ -50,12 +50,12 @@ export interface Layout {
 }
 
 export interface Meta {
-  types: Record<string, { domain: string; icon: string; colour: string }>;
+  types: Record<string, { domains: string[]; icon: string; colour: string; holds?: boolean }>;
+  domain_types: Record<string, string>;
   max_apps: number;
   max_frames: number;
   layouts: Record<string, Layout>;
   voice_colour: string;
-  esphome_dir: string;
 }
 
 export interface EditApp {
@@ -66,6 +66,7 @@ export interface EditApp {
   icon: string;
   colour: string;
   playlists: string[];
+  styled?: boolean;
 }
 
 export interface EditVoice {

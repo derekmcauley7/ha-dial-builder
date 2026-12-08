@@ -1,11 +1,29 @@
 name: five
 ha_url: http://homeassistant.local:8123
 apps:
-  - { key: a, type: light, entity: light.a }
-  - { key: b, type: light, entity: light.b, label: Table lights }
-  - { key: m, type: media, entity: media_player.x }
-  - { key: blind, type: cover, entity: cover.blind }
-  - { key: h, type: climate, entity: climate.h, on_mode: heat_cool, icon: "mdi:radiator" }
+- key: a
+  type: light
+  entity: light.a
+- key: b
+  type: light
+  entity: light.b
+  label: Table lights
+- key: m
+  type: media
+  entity: media_player.x
+  playlists:
+  - name: Gym's mix
+    uri: library://playlist/93
+  - name: All
+    uri: library://playlist/1
+- key: blind
+  type: cover
+  entity: cover.blind
+- key: h
+  type: climate
+  entity: climate.h
+  on_mode: heat_cool
+  icon: mdi:radiator
 voice:
   satellite: assist_satellite.x
   frames: 12

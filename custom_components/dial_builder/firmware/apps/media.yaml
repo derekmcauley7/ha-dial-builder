@@ -29,10 +29,10 @@ globals:
     initial_value: '0'
   - id: ${key}_names
     type: std::vector<std::string>
-    initial_value: 'std::vector<std::string>{${ playlists | map(attribute="name") | map("tojson") | join(", ") }}'
+    initial_value: 'std::vector<std::string>{${ (''R"d('' ~ (playlists | map(attribute="name")) | join('')d", R"d('') ~ '')d"'') if playlists else '''' }}'
   - id: ${key}_uris
     type: std::vector<std::string>
-    initial_value: 'std::vector<std::string>{${ playlists | map(attribute="uri") | map("tojson") | join(", ") }}'
+    initial_value: 'std::vector<std::string>{${ (''R"d('' ~ (playlists | map(attribute="uri")) | join('')d", R"d('') ~ '')d"'') if playlists else '''' }}'
 
 sensor:
   - platform: homeassistant

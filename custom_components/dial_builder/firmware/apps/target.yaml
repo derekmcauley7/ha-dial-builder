@@ -1,0 +1,142 @@
+# vars: key, entity, label, icon, colour, value_attr, current_attr, min_attr, max_attr, step, set_action, set_field,
+#       tap_action, unit
+# Entities with a target attribute, like humidifiers and water heaters.
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+globals:
+  - id: ${key}_target
+    type: float
+    initial_value: '0'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_value
+    entity_id: ${entity}
+    attribute: ${value_attr}
+    on_value:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_send
+          then:
+            - lambda: 'id(${key}_target) = x;'
+            - script.execute: ${key}_refresh
+  - platform: homeassistant
+    id: ${key}_current
+    entity_id: ${entity}
+    attribute: ${current_attr}
+    on_value:
+      - script.execute: ${key}_refresh
+  - platform: homeassistant
+    id: ${key}_min
+    entity_id: ${entity}
+    attribute: ${min_attr}
+  - platform: homeassistant
+    id: ${key}_max
+    entity_id: ${entity}
+    attribute: ${max_attr}
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_refresh
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - lambda: |-
+          float lo = id(${key}_min).state, hi = id(${key}_max).state;
+          if (std::isnan(lo) || std::isnan(hi)) return;
+          id(${key}_target) = clamp(id(${key}_target) + step * ${step}f, lo, hi);
+      - script.execute: ${key}_refresh
+      - script.execute: ${key}_send
+
+  - id: ${key}_tap
+    then:
+      - if:
+          condition:
+            lambda: 'return sizeof("${tap_action}") > 1;'
+          then:
+            - homeassistant.action:
+                action: !lambda 'return std::string("${tap_action}");'
+                data:
+                  entity_id: ${entity}
+
+  - id: ${key}_send
+    mode: restart
+    then:
+      - delay: 800ms
+      - homeassistant.action:
+          action: ${set_action}
+          data:
+            entity_id: ${entity}
+            ${set_field}: !lambda 'return id(${key}_target);'
+      - delay: 2s
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: !lambda |-
+            float lo = id(${key}_min).state, hi = id(${key}_max).state;
+            if (std::isnan(lo) || std::isnan(hi) || hi <= lo) return 0;
+            return (int) lroundf((id(${key}_target) - lo) * 1000 / (hi - lo));
+          indicator:
+            arc_color: !lambda 'return id(${key}_state).state == "off" ? lv_color_hex(0x555555) : lv_color_hex(${colour});'
+      - lvgl.label.update:
+          id: ${key}_value_lbl
+          text: !lambda 'return str_sprintf(${step} < 1 ? "%.1f" : "%.0f", id(${key}_target)) + "${unit}";'
+      - lvgl.label.update:
+          id: ${key}_now_lbl
+          text: !lambda |-
+            if (id(${key}_state).state == "off") return std::string("OFF");
+            float v = id(${key}_current).state;
+            return std::isnan(v) ? std::string("${label}") : str_sprintf("Now %.1f", v) + "${unit}";
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 1000
+            value: 0
+            adjustable: false
+            indicator:
+              arc_color: ${colour}
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "${icon}"
+        - label:
+            id: ${key}_value_lbl
+            align: CENTER
+            text_font: montserrat_48
+            text: "--"
+        - label:
+            id: ${key}_now_lbl
+            align: CENTER
+            y: 50
+            text_font: montserrat_18
+            text: ""

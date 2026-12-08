@@ -25,23 +25,16 @@ packages:
 {% endif %}
 {% for a in s.apps %}
   {{ a.key }}: !include
-    file: dial_builder/apps/{{ a.type }}.yaml
+    file: dial_builder/apps/{{ a.template }}.yaml
     vars:
       key: {{ a.key }}
       entity: {{ a.entity }}
       label: {{ a.label|yq }}
       icon: {{ a.glyph|yq }}
       colour: "{{ a.colour }}"
-{% if a.type == "climate" %}
-      on_mode: {{ a.on_mode }}
-{% elif a.type == "media" %}
-      playlists:
-{% for p in a.playlists %}
-        - { name: {{ p.name|yq }}, uri: {{ p.uri|yq }} }
-{% else %}
-        []
+{% for name, value in a.template_vars.items() %}
+      {{ name }}: {{ value|yv }}
 {% endfor %}
-{% endif %}
 {% endfor %}
 {% if s.voice %}
   voice: !include

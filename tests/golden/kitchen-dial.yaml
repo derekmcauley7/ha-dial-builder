@@ -27,7 +27,7 @@ packages:
       label: "HEATING"
       icon: "\U000F050F"
       colour: "0x3B8EDB"
-      on_mode: heat
+      on_mode: "heat"
   music: !include
     file: dial_builder/apps/media.yaml
     vars:
@@ -36,9 +36,7 @@ packages:
       label: "MUSIC"
       icon: "\U000F0CB8"
       colour: "0x3FA34D"
-      playlists:
-        - { name: "All favorited tracks", uri: "library://playlist/1" }
-        - { name: "gym", uri: "library://playlist/93" }
+      playlists: [{name: "All favorited tracks", uri: "library://playlist/1"}, {name: "gym", uri: "library://playlist/93"}]
   main: !include
     file: dial_builder/apps/light.yaml
     vars:

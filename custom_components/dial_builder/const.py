@@ -1,10 +1,11 @@
 DOMAIN = "dial_builder"
+SUBENTRY_DIAL = "dial"
 
 CONF_APPS = "apps"
 CONF_VOICE = "voice"
 CONF_SECRETS = "secrets"
 CONF_ESPHOME_DIR = "esphome_dir"
 CONF_HA_URL = "ha_url"
+CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
 
 SERVICE_GENERATE = "generate"
-ATTR_CONFIG_ENTRY_ID = "config_entry_id"

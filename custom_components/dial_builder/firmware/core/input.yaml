@@ -23,6 +23,9 @@ globals:
   - id: touch_moved
     type: bool
     initial_value: 'false'
+  - id: touch_ms
+    type: uint32_t
+    initial_value: '0'
 
 touchscreen:
   - platform: ft5x06
@@ -30,7 +33,7 @@ touchscreen:
     i2c_id: internal_i2c
     address: 0x38
     on_touch:
-      - lambda: 'id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false;'
+      - lambda: 'id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false; id(touch_ms) = millis();'
     on_update:
       - lambda: |-
           if (touches.empty()) return;
@@ -53,7 +56,13 @@ touchscreen:
                       condition:
                         lambda: 'return !id(touch_moved) && millis() - id(nav_ms) > 400;'
                       then:
-                        - script.execute: tap
+                        - if:
+                            condition:
+                              lambda: 'return millis() - id(touch_ms) >= 800;'
+                            then:
+                              - script.execute: hold
+                            else:
+                              - script.execute: tap
 
 binary_sensor:
   - platform: gpio

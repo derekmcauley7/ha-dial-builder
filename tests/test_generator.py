@@ -57,7 +57,7 @@ def _app(**kw):
         ({"apps": [_app(), _app()]}, "unique"),
         ({"apps": [_app(key="menu")]}, "reserved"),
         ({"apps": [_app(key="Bad")]}, "key"),
-        ({"apps": [_app(type="fan")]}, "type"),
+        ({"apps": [_app(type="vacuum")]}, "type"),
         ({"apps": [_app(entity="switch.a")]}, "light entity"),
         ({"apps": [_app(colour="red")]}, "colour"),
         ({"apps": [_app(icon="mdi:not-an-icon")]}, "Unknown icon"),
@@ -147,3 +147,48 @@ def test_no_voice_means_no_frames(kitchen, tmp_path):
     generate(kitchen)
     assert not (tmp_path / "dial_builder" / "kitchen-dial" / "frames").exists()
     assert "apps/voice.yaml" not in (tmp_path / "kitchen-dial.yaml").read_text()
+
+
+@pytest.mark.parametrize("spec_file", ["controls.yaml", "readouts.yaml"])
+def test_every_type_renders(spec_file, tmp_path):
+    import yaml
+
+    raw = yaml.safe_load((Path(__file__).parent / "specs" / spec_file).read_text())
+    raw["esphome_dir"] = str(tmp_path)
+    files = render(parse(raw))
+    device = files[f"{raw['name']}.yaml"]
+    for app in raw["apps"]:
+        assert f"  {app['key']}: !include" in device
+
+
+def test_domains_map_to_one_type():
+    from generator import APP_TYPES, DOMAIN_TYPES
+
+    assert sum(len(m["domains"]) for m in APP_TYPES.values()) == len(DOMAIN_TYPES)
+    assert DOMAIN_TYPES["input_boolean"] == "toggle"
+    assert DOMAIN_TYPES["scene"] == "action"
+
+
+def test_template_vars():
+    def app(**kw):
+        return parse({"name": "d", "apps": [kw]}).apps[0]
+
+    assert app(key="b", type="action", entity="button.ring").template_vars == {"run_action": "button.press"}
+    assert app(key="n", type="number", entity="input_number.v").template_vars["set_action"] == "input_number.set_value"
+    sel = app(key="s", type="select", entity="select.mode", options=["A", "B"])
+    assert sel.template_vars == {"select_action": "select.select_option", "options": ["A", "B"]}
+    assert app(key="l", type="lock", entity="lock.door").holds
+
+
+def test_hold_routes_only_to_locks(tmp_path):
+    raw = {
+        "name": "d",
+        "esphome_dir": str(tmp_path),
+        "apps": [
+            {"key": "a", "type": "toggle", "entity": "switch.a"},
+            {"key": "door", "type": "lock", "entity": "lock.door"},
+        ],
+    }
+    nav = render(parse(raw))["dial_builder/d/navigation.yaml"]
+    assert "case 2: id(door_hold).execute(); break;" in nav
+    assert "a_hold" not in nav

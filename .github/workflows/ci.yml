@@ -74,7 +74,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: [examples/kitchen-dial.yaml, tests/specs/five.yaml, tests/specs/six.yaml]
+        spec:
+          - examples/kitchen-dial.yaml
+          - tests/specs/five.yaml
+          - tests/specs/six.yaml
+          - tests/specs/controls.yaml
+          - tests/specs/readouts.yaml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

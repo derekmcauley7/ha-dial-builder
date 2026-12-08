@@ -1,0 +1,95 @@
+# vars: key, entity, label, icon, colour
+# A tap only shows a hint; changing the lock needs a long press.
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_refresh
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then: []
+
+  - id: ${key}_tap
+    mode: restart
+    then:
+      - lvgl.label.update:
+          id: ${key}_hint_lbl
+          text: !lambda 'return std::string(id(${key}_state).state == "locked" ? "HOLD TO UNLOCK" : "HOLD TO LOCK");'
+      - delay: 2s
+      - lvgl.label.update:
+          id: ${key}_hint_lbl
+          text: "${label}"
+
+  - id: ${key}_hold
+    then:
+      - homeassistant.action:
+          action: !lambda 'return std::string(id(${key}_state).state == "locked" ? "lock.unlock" : "lock.lock");'
+          data:
+            entity_id: ${entity}
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: 100
+          indicator:
+            arc_color: !lambda |-
+              auto s = id(${key}_state).state;
+              if (s == "locked") return lv_color_hex(0x43A047);
+              if (s == "unlocked" || s == "open") return lv_color_hex(0xFFB300);
+              return lv_color_hex(0xE53935);
+      - lvgl.label.update:
+          id: ${key}_value_lbl
+          text: !lambda |-
+            auto s = id(${key}_state).state;
+            for (auto &c : s) c = toupper(c);
+            return s.empty() ? std::string("--") : s;
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 100
+            value: 100
+            adjustable: false
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "${icon}"
+        - label:
+            id: ${key}_value_lbl
+            align: CENTER
+            text_font: montserrat_28
+            text: "--"
+        - label:
+            id: ${key}_hint_lbl
+            align: CENTER
+            y: 50
+            text_font: ui_font_small
+            text_color: 0xF2E6B8
+            text: "${label}"

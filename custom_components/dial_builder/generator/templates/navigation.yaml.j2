@@ -23,6 +23,19 @@ script:
 {% endfor %}
           }
 
+  - id: hold
+    then:
+      - script.execute: idle_timer
+      - lambda: |-
+          switch (id(app)) {
+{% for a in apps %}
+{% if a.holds %}
+            case {{ loop.index }}: id({{ a.key }}_hold).execute(); break;
+{% endif %}
+{% endfor %}
+            default: id(tap).execute();
+          }
+
   - id: show_current
     then:
       - lambda: |-

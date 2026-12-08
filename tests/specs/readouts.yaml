@@ -1,0 +1,8 @@
+name: readouts
+apps:
+  - { key: movie, type: action, entity: script.movie_time, label: Movie time }
+  - { key: mode, type: select, entity: input_select.house_mode, options: [Home, Away, "Night's rest"] }
+  - { key: temp, type: sensor, entity: sensor.outside_temperature, unit: "°C" }
+  - { key: door, type: binary_sensor, entity: binary_sensor.front_door, on_text: OPEN, off_text: CLOSED }
+  - { key: door_lock, type: lock, entity: lock.front_door }
+  - { key: scene, type: action, entity: scene.relax }

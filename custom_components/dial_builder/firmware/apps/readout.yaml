@@ -1,0 +1,80 @@
+# vars: key, entity, label, icon, colour, unit, on_text, off_text
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - lvgl.label.update:
+          id: ${key}_value_lbl
+          text: !lambda |-
+            if (x == "on") return std::string("${on_text}");
+            if (x == "off") return std::string("${off_text}");
+            if (x == "unavailable" || x == "unknown") return std::string("--");
+            char *end;
+            float v = strtof(x.c_str(), &end);
+            if (end != x.c_str() && *end == '\0')
+              return str_sprintf(v == lroundf(v) ? "%.0f" : "%.1f", v);
+            return x;
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then: []
+
+  - id: ${key}_tap
+    then: []
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 100
+            value: 100
+            adjustable: false
+            indicator:
+              arc_color: ${colour}
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "${icon}"
+        - label:
+            id: ${key}_value_lbl
+            align: CENTER
+            width: 190
+            long_mode: WRAP
+            text_align: CENTER
+            text_font: montserrat_40
+            text: "--"
+        - label:
+            align: CENTER
+            y: 40
+            text_font: ui_font_small
+            text_color: 0xAAAAAA
+            text: "${unit}"
+        - label:
+            align: CENTER
+            y: 62
+            text_font: ui_font_small
+            text_color: 0xF2E6B8
+            text: "${label}"

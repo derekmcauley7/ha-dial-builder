@@ -1,0 +1,125 @@
+# vars: key, entity, label, icon, colour, set_action, unit
+# Number entities: the value is the state; min, max and step are attributes.
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+globals:
+  - id: ${key}_target
+    type: float
+    initial_value: '0'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_value
+    entity_id: ${entity}
+    on_value:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_send
+          then:
+            - lambda: 'id(${key}_target) = x;'
+            - script.execute: ${key}_refresh
+  - platform: homeassistant
+    id: ${key}_min
+    entity_id: ${entity}
+    attribute: min
+  - platform: homeassistant
+    id: ${key}_max
+    entity_id: ${entity}
+    attribute: max
+  - platform: homeassistant
+    id: ${key}_step
+    entity_id: ${entity}
+    attribute: step
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - lambda: |-
+          float lo = id(${key}_min).state, hi = id(${key}_max).state, inc = id(${key}_step).state;
+          if (std::isnan(lo) || std::isnan(hi)) return;
+          if (std::isnan(inc) || inc <= 0) inc = (hi - lo) / 100;
+          id(${key}_target) = clamp(id(${key}_target) + step * inc, lo, hi);
+      - script.execute: ${key}_refresh
+      - script.execute: ${key}_send
+
+  - id: ${key}_tap
+    then: []
+
+  - id: ${key}_send
+    mode: restart
+    then:
+      - delay: 600ms
+      - homeassistant.action:
+          action: ${set_action}
+          data:
+            entity_id: ${entity}
+            value: !lambda 'return id(${key}_target);'
+      - delay: 2s
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: !lambda |-
+            float lo = id(${key}_min).state, hi = id(${key}_max).state;
+            if (std::isnan(lo) || std::isnan(hi) || hi <= lo) return 0;
+            return (int) lroundf((id(${key}_target) - lo) * 1000 / (hi - lo));
+      - lvgl.label.update:
+          id: ${key}_value_lbl
+          text: !lambda |-
+            float inc = id(${key}_step).state;
+            int decimals = std::isnan(inc) || inc >= 1 ? 0 : inc >= 0.1f ? 1 : 2;
+            return str_sprintf("%.*f", decimals, id(${key}_target));
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 1000
+            value: 0
+            adjustable: false
+            indicator:
+              arc_color: ${colour}
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "${icon}"
+        - label:
+            id: ${key}_value_lbl
+            align: CENTER
+            text_font: montserrat_48
+            text: "--"
+        - label:
+            align: CENTER
+            y: 38
+            text_font: ui_font_small
+            text_color: 0xAAAAAA
+            text: "${unit}"
+        - label:
+            align: CENTER
+            y: 60
+            text_font: ui_font_small
+            text_color: 0xF2E6B8
+            text: "${label}"

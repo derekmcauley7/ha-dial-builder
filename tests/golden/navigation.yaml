@@ -25,6 +25,14 @@ script:
             case 4: id(table_tap).execute(); break;
           }
 
+  - id: hold
+    then:
+      - script.execute: idle_timer
+      - lambda: |-
+          switch (id(app)) {
+            default: id(tap).execute();
+          }
+
   - id: show_current
     then:
       - lambda: |-

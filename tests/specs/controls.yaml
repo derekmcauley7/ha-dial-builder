@@ -1,0 +1,8 @@
+name: controls
+apps:
+  - { key: plug, type: toggle, entity: switch.desk_plug, label: Desk plug }
+  - { key: fan, type: fan, entity: fan.ceiling }
+  - { key: valve, type: valve, entity: valve.garden }
+  - { key: volume, type: number, entity: input_number.volume, unit: "%" }
+  - { key: humid, type: humidifier, entity: humidifier.bedroom }
+  - { key: boiler, type: water_heater, entity: water_heater.tank }

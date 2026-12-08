@@ -13,10 +13,28 @@ from homeassistant.core import HomeAssistant
 from PIL import Image
 
 from .const import CONF_ESPHOME_DIR
-from .generator import RESERVED_KEYS, SpecError, glyph
+from .generator import APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
 
 COVER_SET_POSITION = 4
 DEFAULT_VOICE_COLOUR = "0x4FC3F7"
+BINARY_TEXT = {
+    "door": ("OPEN", "CLOSED"),
+    "garage_door": ("OPEN", "CLOSED"),
+    "window": ("OPEN", "CLOSED"),
+    "opening": ("OPEN", "CLOSED"),
+    "motion": ("DETECTED", "CLEAR"),
+    "occupancy": ("DETECTED", "CLEAR"),
+    "presence": ("HOME", "AWAY"),
+    "moisture": ("WET", "DRY"),
+    "smoke": ("SMOKE", "CLEAR"),
+    "gas": ("GAS", "CLEAR"),
+    "carbon_monoxide": ("CO", "CLEAR"),
+    "problem": ("PROBLEM", "OK"),
+    "safety": ("UNSAFE", "SAFE"),
+    "battery": ("LOW", "OK"),
+    "connectivity": ("ONLINE", "OFFLINE"),
+    "lock": ("UNLOCKED", "LOCKED"),
+}
 
 
 def hex_colour(value: list[int] | str) -> str:
@@ -56,21 +74,24 @@ async def library_playlists(hass: HomeAssistant) -> list[dict] | None:
 
 async def build_app(
     hass: HomeAssistant,
-    app_type: str,
     user_input: dict[str, Any],
     current: dict,
     apps: list[dict],
     playlists: list[dict],
 ) -> tuple[dict | None, dict[str, str]]:
-    """Turn submitted settings into an app entry, or return field errors."""
+    """Turn submitted settings into an app entry, or return field errors. The type follows the entity's domain."""
     entity = user_input["entity"]
+    app_type = DOMAIN_TYPES.get(entity.split(".", 1)[0])
+    if app_type is None:
+        return None, {"entity": "unsupported_entity"}
     state = hass.states.get(entity)
+    attributes = state.attributes if state else {}
     errors: dict[str, str] = {}
     try:
         await hass.async_add_executor_job(glyph, user_input["icon"])
     except SpecError:
         errors["icon"] = "unknown_icon"
-    if app_type == "cover" and not (state and state.attributes.get("supported_features", 0) & COVER_SET_POSITION):
+    if app_type == "cover" and not attributes.get("supported_features", 0) & COVER_SET_POSITION:
         errors["entity"] = "cover_no_position"
     if errors:
         return None, errors
@@ -85,12 +106,26 @@ async def build_app(
         "colour": hex_colour(user_input["colour"]),
     }
     if app_type == "climate":
-        modes = [m for m in (state.attributes.get("hvac_modes", []) if state else []) if m != "off"]
+        modes = [m for m in attributes.get("hvac_modes", []) if m != "off"]
         app["on_mode"] = "heat" if "heat" in modes or not modes else modes[0]
     if app_type == "media":
         chosen = set(user_input.get("playlists", []))
         app["playlists"] = [p for p in playlists if p["uri"] in chosen]
+    if app_type == "select":
+        app["options"] = [str(o) for o in attributes.get("options", [])]
+    if app_type in ("number", "sensor"):
+        app["unit"] = attributes.get("unit_of_measurement") or ""
+    if app_type == "binary_sensor":
+        app["on_text"], app["off_text"] = BINARY_TEXT.get(attributes.get("device_class"), ("ON", "OFF"))
     return app, {}
+
+
+def default_icon(hass: HomeAssistant, entity: str) -> str:
+    """The entity's own icon if it has one, otherwise its type's default."""
+    state = hass.states.get(entity)
+    if state and (icon := state.attributes.get("icon")):
+        return icon
+    return APP_TYPES[DOMAIN_TYPES[entity.split(".", 1)[0]]]["icon"]
 
 
 def store_gif(hass: HomeAssistant, entry_data: dict, file_id: str) -> str | None:

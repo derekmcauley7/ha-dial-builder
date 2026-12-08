@@ -1,0 +1,115 @@
+# vars: key, entity, label, icon, colour, attr, set_action, set_field, toggle_action, off_text
+font:
+  - id: ${key}_icon
+    file:
+      type: web
+      url: ${mdi_font_url}
+    size: 34
+    glyphs: ["${icon}"]
+
+globals:
+  - id: ${key}_pct
+    type: int
+    initial_value: '0'
+
+sensor:
+  - platform: homeassistant
+    id: ${key}_level
+    entity_id: ${entity}
+    attribute: ${attr}
+    on_value:
+      - script.execute: ${key}_sync
+
+text_sensor:
+  - platform: homeassistant
+    id: ${key}_state
+    entity_id: ${entity}
+    on_value:
+      - script.execute: ${key}_sync
+
+script:
+  - id: ${key}_show
+    then:
+      - lvgl.page.show: ${key}_page
+
+  - id: ${key}_turn
+    parameters:
+      step: int
+    then:
+      - lambda: 'id(${key}_pct) = clamp(id(${key}_pct) + step * 5, 0, 100);'
+      - script.execute: ${key}_refresh
+      - script.execute: ${key}_send
+
+  - id: ${key}_tap
+    then:
+      - homeassistant.action:
+          action: ${toggle_action}
+          data:
+            entity_id: ${entity}
+
+  - id: ${key}_send
+    mode: restart
+    then:
+      - delay: 500ms
+      - homeassistant.action:
+          action: ${set_action}
+          data:
+            entity_id: ${entity}
+            ${set_field}: !lambda 'return id(${key}_pct);'
+      - delay: 2s
+
+  - id: ${key}_sync
+    then:
+      - if:
+          condition:
+            not:
+              script.is_running: ${key}_send
+          then:
+            - lambda: |-
+                float v = id(${key}_level).state;
+                auto s = id(${key}_state).state;
+                id(${key}_pct) = (s == "off" || s == "closed" || std::isnan(v)) ? 0 : lroundf(v);
+            - script.execute: ${key}_refresh
+
+  - id: ${key}_refresh
+    then:
+      - lvgl.arc.update:
+          id: ${key}_arc
+          value: !lambda 'return id(${key}_pct);'
+      - lvgl.label.update:
+          id: ${key}_value_lbl
+          text: !lambda 'return id(${key}_pct) > 0 ? str_sprintf("%d%%", id(${key}_pct)) : std::string("${off_text}");'
+
+lvgl:
+  pages:
+    - id: ${key}_page
+      bg_color: 0x000000
+      widgets:
+        - arc:
+            id: ${key}_arc
+            align: CENTER
+            width: 232
+            height: 232
+            min_value: 0
+            max_value: 100
+            value: 0
+            adjustable: false
+            indicator:
+              arc_color: ${colour}
+        - label:
+            align: CENTER
+            y: -55
+            text_font: ${key}_icon
+            text_color: ${colour}
+            text: "${icon}"
+        - label:
+            id: ${key}_value_lbl
+            align: CENTER
+            text_font: montserrat_48
+            text: "--"
+        - label:
+            align: CENTER
+            y: 50
+            text_font: ui_font_small
+            text_color: 0xF2E6B8
+            text: "${label}"

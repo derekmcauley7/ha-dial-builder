@@ -11,11 +11,94 @@ class SpecError(ValueError):
     pass
 
 
-APP_TYPES = {
-    "climate": {"domain": "climate", "icon": "mdi:thermometer", "colour": "0x3B8EDB"},
-    "light": {"domain": "light", "icon": "mdi:lightbulb", "colour": "0xE8A41C"},
-    "media": {"domain": "media_player", "icon": "mdi:playlist-music", "colour": "0x3FA34D"},
-    "cover": {"domain": "cover", "icon": "mdi:blinds", "colour": "0x4FC3F7"},
+APP_TYPES: dict[str, dict] = {
+    "climate": {"domains": ["climate"], "template": "climate", "icon": "mdi:thermometer", "colour": "0x3B8EDB"},
+    "light": {"domains": ["light"], "template": "light", "icon": "mdi:lightbulb", "colour": "0xE8A41C"},
+    "media": {"domains": ["media_player"], "template": "media", "icon": "mdi:playlist-music", "colour": "0x3FA34D"},
+    "cover": {"domains": ["cover"], "template": "cover", "icon": "mdi:blinds", "colour": "0x4FC3F7"},
+    "toggle": {
+        "domains": ["switch", "input_boolean", "siren"],
+        "template": "toggle",
+        "icon": "mdi:toggle-switch",
+        "colour": "0x7E57C2",
+    },
+    "fan": {"domains": ["fan"], "template": "level", "icon": "mdi:fan", "colour": "0x26A69A"},
+    "valve": {"domains": ["valve"], "template": "level", "icon": "mdi:valve", "colour": "0x29B6F6"},
+    "number": {"domains": ["number", "input_number"], "template": "value", "icon": "mdi:numeric", "colour": "0x8D6E63"},
+    "humidifier": {"domains": ["humidifier"], "template": "target", "icon": "mdi:air-humidifier", "colour": "0x4DB6AC"},
+    "water_heater": {
+        "domains": ["water_heater"],
+        "template": "target",
+        "icon": "mdi:water-boiler",
+        "colour": "0xEF5350",
+    },
+    "action": {
+        "domains": ["button", "input_button", "script", "scene"],
+        "template": "action",
+        "icon": "mdi:gesture-tap-button",
+        "colour": "0xF06292",
+    },
+    "select": {
+        "domains": ["select", "input_select"],
+        "template": "picker",
+        "icon": "mdi:format-list-bulleted",
+        "colour": "0x9575CD",
+    },
+    "sensor": {"domains": ["sensor"], "template": "readout", "icon": "mdi:gauge", "colour": "0x78909C"},
+    "binary_sensor": {
+        "domains": ["binary_sensor"],
+        "template": "readout",
+        "icon": "mdi:radiobox-marked",
+        "colour": "0x90A4AE",
+    },
+    "lock": {"domains": ["lock"], "template": "lock", "icon": "mdi:lock", "colour": "0xFFB300", "holds": True},
+}
+DOMAIN_TYPES = {domain: t for t, meta in APP_TYPES.items() for domain in meta["domains"]}
+RUN_ACTIONS = {
+    "button": "button.press",
+    "input_button": "input_button.press",
+    "script": "script.turn_on",
+    "scene": "scene.turn_on",
+}
+TARGETS = {
+    "humidifier": {
+        "value_attr": "humidity",
+        "current_attr": "current_humidity",
+        "min_attr": "min_humidity",
+        "max_attr": "max_humidity",
+        "step": "1.0",
+        "set_action": "humidifier.set_humidity",
+        "set_field": "humidity",
+        "tap_action": "humidifier.toggle",
+        "unit": "%",
+    },
+    "water_heater": {
+        "value_attr": "temperature",
+        "current_attr": "current_temperature",
+        "min_attr": "min_temp",
+        "max_attr": "max_temp",
+        "step": "0.5",
+        "set_action": "water_heater.set_temperature",
+        "set_field": "temperature",
+        "tap_action": "",
+        "unit": "°",
+    },
+}
+LEVELS = {
+    "fan": {
+        "attr": "percentage",
+        "set_action": "fan.set_percentage",
+        "set_field": "percentage",
+        "toggle_action": "fan.toggle",
+        "off_text": "OFF",
+    },
+    "valve": {
+        "attr": "current_position",
+        "set_action": "valve.set_valve_position",
+        "set_field": "position",
+        "toggle_action": "valve.toggle",
+        "off_text": "SHUT",
+    },
 }
 MAX_APPS = 6
 MAX_FRAMES = 32
@@ -84,10 +167,48 @@ class App:
     icon: str
     on_mode: str = "heat"
     playlists: list[Playlist] = field(default_factory=list)
+    options: list[str] = field(default_factory=list)
+    unit: str = ""
+    on_text: str = "ON"
+    off_text: str = "OFF"
 
     @property
     def glyph(self) -> str:
         return glyph(self.icon)
+
+    @property
+    def domain(self) -> str:
+        return self.entity.split(".", 1)[0]
+
+    @property
+    def template(self) -> str:
+        return APP_TYPES[self.type]["template"]
+
+    @property
+    def holds(self) -> bool:
+        return APP_TYPES[self.type].get("holds", False)
+
+    @property
+    def template_vars(self) -> dict:
+        """Extra include vars for this app's firmware template."""
+        match self.type:
+            case "climate":
+                return {"on_mode": self.on_mode}
+            case "media":
+                return {"playlists": [{"name": p.name, "uri": p.uri} for p in self.playlists]}
+            case "fan" | "valve":
+                return LEVELS[self.type]
+            case "number":
+                return {"set_action": f"{self.domain}.set_value", "unit": self.unit}
+            case "humidifier" | "water_heater":
+                return TARGETS[self.type]
+            case "action":
+                return {"run_action": RUN_ACTIONS[self.domain]}
+            case "select":
+                return {"select_action": f"{self.domain}.select_option", "options": self.options}
+            case "sensor" | "binary_sensor":
+                return {"unit": self.unit, "on_text": self.on_text, "off_text": self.off_text}
+        return {}
 
 
 @dataclass
@@ -127,8 +248,8 @@ def _app(raw: dict, i: int) -> App:
     if not KEY_RE.match(key) or key in RESERVED_KEYS:
         raise SpecError(f"{where}: key '{key}' must be lowercase letters, digits or _ (max 16) and not reserved")
     entity = raw.get("entity", "")
-    if entity.split(".", 1)[0] != meta["domain"] or "." not in entity:
-        raise SpecError(f"{where}: entity must be a {meta['domain']} entity, got '{entity}'")
+    if "." not in entity or entity.split(".", 1)[0] not in meta["domains"]:
+        raise SpecError(f"{where}: entity must be a {' or '.join(meta['domains'])} entity, got '{entity}'")
     app = App(
         key=key,
         type=t,
@@ -138,6 +259,10 @@ def _app(raw: dict, i: int) -> App:
         icon=raw.get("icon", meta["icon"]),
         on_mode=raw.get("on_mode", "heat"),
         playlists=[Playlist(str(p["name"]), str(p["uri"])) for p in raw.get("playlists", [])],
+        options=[str(o) for o in raw.get("options", [])],
+        unit=str(raw.get("unit", "")),
+        on_text=str(raw.get("on_text", "ON")),
+        off_text=str(raw.get("off_text", "OFF")),
     )
     glyph(app.icon)
     return app

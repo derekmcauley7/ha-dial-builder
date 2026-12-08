@@ -5,6 +5,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dial_builder.const import DOMAIN
 
+WIFI = 'wifi_ssid: home\nwifi_password: "secret"\n'
+
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
@@ -24,6 +26,7 @@ def no_sidebar_panel():
 def esphome_dir(tmp_path):
     folder = tmp_path / "esphome"
     folder.mkdir()
+    (folder / "secrets.yaml").write_text(WIFI)
     return folder
 
 
@@ -31,15 +34,29 @@ def esphome_dir(tmp_path):
 def entry(hass, esphome_dir):
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Kitchen Dial",
-        unique_id="kitchen-dial",
-        data={
-            "friendly_name": "Kitchen Dial",
-            "name": "kitchen-dial",
-            "esphome_dir": str(esphome_dir),
-            "secrets": {"wifi_ssid": "wifi_ssid", "wifi_password": "wifi_password", "api_key": "dial_api_key"},
-        },
-        options={"apps": [], "voice": None},
+        title="Dial Builder",
+        version=2,
+        data={"esphome_dir": str(esphome_dir), "secrets": {"wifi_ssid": "wifi_ssid", "wifi_password": "wifi_password"}},
+        options={"show_in_sidebar": True},
+        subentries_data=[
+            {
+                "data": {
+                    "name": "kitchen-dial",
+                    "friendly_name": "Kitchen Dial",
+                    "api_key": "dial_api_key",
+                    "apps": [],
+                    "voice": None,
+                },
+                "subentry_type": "dial",
+                "title": "Kitchen Dial",
+                "unique_id": "kitchen-dial",
+            }
+        ],
     )
     entry.add_to_hass(hass)
     return entry
+
+
+@pytest.fixture
+def dial(entry):
+    return next(iter(entry.subentries.values()))
