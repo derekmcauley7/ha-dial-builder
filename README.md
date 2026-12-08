@@ -4,6 +4,8 @@
 
 Design an [M5Stack Dial v1.1](https://docs.m5stack.com/en/core/M5Dial) interface from the Home Assistant UI. Pick the entities you want on the Dial's menu, choose icons and colours, and Dial Builder writes a complete ESPHome config. Install it from ESPHome Builder and you're done — no YAML.
 
+![The Dial Builder editor: a live preview of the Dial's menu ring next to its entity list](https://raw.githubusercontent.com/derekmcauley7/ha-dial-builder/main/docs/images/panel.png)
+
 ## Features
 
 | Entity | On the Dial |
@@ -24,6 +26,12 @@ Design an [M5Stack Dial v1.1](https://docs.m5stack.com/en/core/M5Dial) interface
 - **Voice screen** — an animation while your Assist satellite listens, thinks and speaks. Upload your own GIF or use the built-in one.
 - Up to 6 entities on the menu ring; swipe right or press the front button to go home
 - Everything runs locally
+
+## Screenshots
+
+| Add an entity | On your phone |
+| --- | --- |
+| ![Choosing what kind of entity to add](https://raw.githubusercontent.com/derekmcauley7/ha-dial-builder/main/docs/images/add-entity.png) | ![The editor on a phone](https://raw.githubusercontent.com/derekmcauley7/ha-dial-builder/main/docs/images/mobile.png) |
 
 ## Requirements
 
