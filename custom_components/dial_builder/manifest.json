@@ -9,6 +9,6 @@
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/derekmcauley7/ha-dial-builder/issues",
-  "requirements": ["Jinja2>=3.1", "Pillow>=10.0"],
+  "requirements": [],
   "version": "0.1.0"
 }
