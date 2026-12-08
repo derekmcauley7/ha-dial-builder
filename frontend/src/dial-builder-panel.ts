@@ -1,5 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import "./dial-ring";
+import "./entity-picker";
+import "./icon-picker";
 import type { Dial, EditApp, EditVoice, Errors, Hass, Meta, Playlist, StoredApp, StoredVoice } from "./types";
 
 const DOMAIN = "dial_builder";
@@ -47,6 +49,7 @@ class DialBuilderPanel extends LitElement {
     playlists: { state: true },
     creating: { state: true },
     picking: { state: true },
+    deleting: { state: true },
     createForm: { state: true },
   };
 
@@ -65,6 +68,7 @@ class DialBuilderPanel extends LitElement {
   declare playlists?: Playlist[] | null;
   declare creating: boolean;
   declare picking: boolean;
+  declare deleting?: { deleteFiles: boolean; busy: boolean };
   declare createForm: Record<string, string>;
   private loaded = false;
 
@@ -109,11 +113,21 @@ class DialBuilderPanel extends LitElement {
     this.current = dial.dial_id;
     this.apps = dial.apps.map(toEdit);
     this.voice = toEditVoice(dial.voice, this.meta!);
+    if (this.voice.customAnimation) this.loadStoredAnimation(dial);
     this.selected = 0;
     this.errors = {};
     this.dirty = false;
     this.message = "";
     if (dial.apps.some((a) => a.type === "media")) this.loadPlaylists();
+  }
+
+  private async loadStoredAnimation(dial: Dial) {
+    const { path } = await this.hass.callWS<{ path: string }>({
+      type: "auth/sign_path",
+      path: `/api/dial_builder/animation/${dial.dial_id}?v=${dial.voice?.animation}`,
+      expires: 3600,
+    });
+    if (this.current === dial.dial_id && this.voice) this.voice = { ...this.voice, storedUrl: path };
   }
 
   private switchTo(dial: Dial) {
@@ -193,7 +207,7 @@ class DialBuilderPanel extends LitElement {
       return;
     }
     const { file_id } = await response.json();
-    this.updateVoice({ animation: file_id, animationName: file.name, reset: false });
+    this.updateVoice({ animation: file_id, animationName: file.name, previewUrl: URL.createObjectURL(file), reset: false });
   }
 
   private async save() {
@@ -249,24 +263,50 @@ class DialBuilderPanel extends LitElement {
     await this.load(result.dial_id);
   }
 
+  private async deleteDial() {
+    this.deleting = { ...this.deleting!, busy: true };
+    await this.hass.callWS({ type: "dial_builder/delete", dial_id: this.current, delete_files: this.deleting.deleteFiles });
+    this.deleting = undefined;
+    this.current = undefined;
+    this.dirty = false;
+    await this.load();
+  }
+
+  private renderDelete() {
+    const dial = this.dials.find((d) => d.dial_id === this.current);
+    if (!this.deleting || !dial) return nothing;
+    return html`<div class="scrim" @click=${() => !this.deleting?.busy && (this.deleting = undefined)}>
+      <div class="dialog" role="alertdialog" aria-modal="true" @click=${(e: Event) => e.stopPropagation()}>
+        <h2>Delete ${dial.title}?</h2>
+        <p>
+          This removes the Dial from Dial Builder. The Dial itself keeps running its current firmware until you install
+          something else on it.
+        </p>
+        <label class="check">
+          <input
+            type="checkbox"
+            .checked=${this.deleting.deleteFiles}
+            @change=${(e: Event) =>
+              (this.deleting = { ...this.deleting!, deleteFiles: (e.target as HTMLInputElement).checked })}
+          />
+          Also delete its ESPHome files (${dial.name}.yaml and dial_builder/${dial.name}/, including custom.yaml)
+        </label>
+        <div class="actions">
+          <button class="secondary" ?disabled=${this.deleting.busy} @click=${() => (this.deleting = undefined)}>
+            Cancel
+          </button>
+          <button class="danger" ?disabled=${this.deleting.busy} @click=${this.deleteDial}>
+            ${this.deleting.busy ? "Deleting…" : "Delete"}
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   private error(code: string, scope = "config_subentries.dial"): string {
     if (code === "required") return "Choose an entity.";
     if (code === "upload_failed") return "The upload failed.";
     return this.t(`${scope}.error.${code}`, code);
-  }
-
-  private entities(domains: string[]) {
-    return Object.values(this.hass.states)
-      .filter((s) => domains.includes(s.entity_id.split(".")[0]))
-      .sort((a, b) => a.entity_id.localeCompare(b.entity_id));
-  }
-
-  private entityList(id: string, domains: string[]) {
-    return html`<datalist id=${id}>
-      ${this.entities(domains).map(
-        (s) => html`<option value=${s.entity_id}>${s.attributes.friendly_name || s.entity_id}</option>`,
-      )}
-    </datalist>`;
   }
 
   render() {
@@ -288,7 +328,13 @@ class DialBuilderPanel extends LitElement {
         <button class="tab add ${this.creating ? "active" : ""}" @click=${() => (this.creating = true)}>
           + New Dial
         </button>
+        ${!this.creating && this.current
+          ? html`<button class="delete" @click=${() => (this.deleting = { deleteFiles: false, busy: false })}>
+              <ha-icon icon="mdi:delete-outline"></ha-icon> Delete Dial
+            </button>`
+          : nothing}
       </div>
+      ${this.renderDelete()}
       ${this.creating ? this.renderCreate() : this.renderDial()}
     `;
   }
@@ -372,7 +418,7 @@ class DialBuilderPanel extends LitElement {
           >
             <span class="handle">⠿</span>
             <span class="swatch" style="background:${a.colour}"><ha-icon .icon=${a.icon}></ha-icon></span>
-            <span class="name">${a.label || a.entity || "New entity"}</span>
+            <span class="name">${a.label || this.hass.states[a.entity]?.attributes.friendly_name || a.entity || "New entity"}</span>
             ${this.errors[String(i)] ? html`<span class="badge">!</span>` : nothing}
             <button class="icon-btn" title="Remove" @click=${(e: Event) => (e.stopPropagation(), this.removeApp(i))}>
               ✕
@@ -409,13 +455,12 @@ class DialBuilderPanel extends LitElement {
       <h2>${app.type ? this.typeName(app.type) : "New entity"}</h2>
       <label>
         Entity
-        <input
-          list="entities"
+        <dial-entity-picker
+          .hass=${this.hass}
+          .domains=${this.meta!.types[app.type]?.domains || Object.keys(this.meta!.domain_types)}
           .value=${app.entity}
-          placeholder="Search by name or ID"
-          @change=${(e: Event) => this.chooseEntity((e.target as HTMLInputElement).value.trim())}
-        />
-        ${this.entityList("entities", this.meta!.types[app.type]?.domains || Object.keys(this.meta!.domain_types))}
+          @value-changed=${(e: CustomEvent) => this.chooseEntity(e.detail)}
+        ></dial-entity-picker>
         ${unsupported ? html`<span class="error">${this.error("unsupported_entity")}</span>` : err("entity")}
       </label>
       ${this.meta!.types[app.type]?.holds
@@ -432,13 +477,11 @@ class DialBuilderPanel extends LitElement {
       <div class="row">
         <label class="grow">
           Icon
-          <span class="with-preview">
-            <ha-icon .icon=${app.icon}></ha-icon>
-            <input
-              .value=${app.icon}
-              @change=${(e: Event) => this.updateApp({ icon: (e.target as HTMLInputElement).value.trim(), styled: true })}
-            />
-          </span>
+          <dial-icon-picker
+            .hass=${this.hass}
+            .value=${app.icon}
+            @value-changed=${(e: CustomEvent) => this.updateApp({ icon: e.detail, styled: true })}
+          ></dial-icon-picker>
           ${err("icon")}
         </label>
         <label>
@@ -496,13 +539,12 @@ class DialBuilderPanel extends LitElement {
         ? html`
             <label>
               Assist satellite
-              <input
-                list="satellites"
+              <dial-entity-picker
+                .hass=${this.hass}
+                .domains=${["assist_satellite"]}
                 .value=${voice.satellite}
-                placeholder="assist_satellite.…"
-                @change=${(e: Event) => this.updateVoice({ satellite: (e.target as HTMLInputElement).value.trim() })}
-              />
-              ${this.entityList("satellites", ["assist_satellite"])}
+                @value-changed=${(e: CustomEvent) => this.updateVoice({ satellite: e.detail })}
+              ></dial-entity-picker>
             </label>
             <div class="row">
               <label class="grow">
@@ -524,40 +566,48 @@ class DialBuilderPanel extends LitElement {
                 />
               </label>
             </div>
-            <label>
-              Animation (GIF)
-              <input
-                type="file"
-                accept=".gif,image/gif"
-                @change=${(e: Event) => {
-                  const file = (e.target as HTMLInputElement).files?.[0];
-                  if (file) this.uploadGif(file);
-                }}
-              />
-              <span class="hint">
-                ${voice.animationName
-                  ? `Will use ${voice.animationName}`
-                  : voice.customAnimation && !voice.reset
-                    ? "Using your uploaded animation"
-                    : "Using the default animation"}
-              </span>
-              ${errors.animation ? html`<span class="error">${this.error(errors.animation)}</span>` : nothing}
-            </label>
-            ${voice.customAnimation || voice.animation
-              ? html`<label class="check">
-                  <input
-                    type="checkbox"
-                    .checked=${voice.reset}
-                    @change=${(e: Event) =>
-                      this.updateVoice({
-                        reset: (e.target as HTMLInputElement).checked,
-                        animation: undefined,
-                        animationName: undefined,
-                      })}
-                  />
-                  Use the default animation instead
-                </label>`
-              : nothing}
+            <div class="animation">
+              <div class="anim-preview">
+                ${!voice.reset && (voice.previewUrl || voice.storedUrl)
+                  ? html`<img src=${voice.previewUrl || voice.storedUrl} alt="Voice animation" />`
+                  : html`<ha-icon icon="mdi:animation-play-outline"></ha-icon>`}
+              </div>
+              <div class="animation-info">
+                <span>
+                  ${voice.animationName && !voice.reset
+                    ? html`${voice.animationName} <span class="hint">(not saved yet)</span>`
+                    : voice.customAnimation && !voice.reset
+                      ? "Your uploaded animation"
+                      : voice.reset
+                        ? html`Default animation <span class="hint">(not saved yet)</span>`
+                        : "Default animation (pulsing rings)"}
+                </span>
+                <div class="actions-row">
+                  <label class="file-button">
+                    ${voice.customAnimation || voice.animationName ? "Replace animation" : "Upload animation"}
+                    <input
+                      type="file"
+                      accept=".gif,image/gif"
+                      hidden
+                      @change=${(e: Event) => {
+                        const file = (e.target as HTMLInputElement).files?.[0];
+                        if (file) this.uploadGif(file);
+                      }}
+                    />
+                  </label>
+                  ${(voice.customAnimation || voice.animationName) && !voice.reset
+                    ? html`<button
+                        class="secondary"
+                        @click=${() =>
+                          this.updateVoice({ reset: true, animation: undefined, animationName: undefined, previewUrl: undefined })}
+                      >
+                        Use default
+                      </button>`
+                    : nothing}
+                </div>
+                ${errors.animation ? html`<span class="error">${this.error(errors.animation)}</span>` : nothing}
+              </div>
+            </div>
           `
         : nothing}
     </div>`;
@@ -608,6 +658,47 @@ class DialBuilderPanel extends LitElement {
       background: var(--primary-color);
       border-color: var(--primary-color);
       color: var(--text-primary-color, #fff);
+    }
+    .delete {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      color: var(--error-color);
+      --mdc-icon-size: 20px;
+    }
+    button.danger {
+      border-radius: 18px;
+      padding: 8px 16px;
+      border: 1px solid var(--error-color);
+      background: var(--error-color);
+      color: #fff;
+    }
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .dialog {
+      max-width: 460px;
+      background: var(--card-background-color);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    }
+    .dialog h2 {
+      font-size: 20px;
+    }
+    .dialog p {
+      color: var(--secondary-text-color);
+      line-height: 1.5;
     }
     .layout {
       display: flex;
@@ -691,14 +782,6 @@ class DialBuilderPanel extends LitElement {
       align-items: flex-end;
     }
     .grow {
-      flex: 1;
-    }
-    .with-preview {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .with-preview input {
       flex: 1;
     }
     .list {
@@ -793,6 +876,49 @@ class DialBuilderPanel extends LitElement {
     legend {
       font-size: 14px;
       color: var(--secondary-text-color);
+    }
+    .animation {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+    .anim-preview {
+      flex: 0 0 auto;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      color: var(--secondary-text-color);
+      --mdc-icon-size: 40px;
+    }
+    .anim-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .animation-info {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .actions-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .file-button {
+      display: inline-block;
+      margin: 0;
+      border-radius: 18px;
+      padding: 8px 16px;
+      border: 1px solid var(--primary-color);
+      color: var(--primary-color);
+      cursor: pointer;
+      font-size: inherit;
     }
     .playlists {
       max-height: 220px;

@@ -77,6 +77,8 @@ export interface EditVoice {
   customAnimation: boolean;
   animation?: string;
   animationName?: string;
+  previewUrl?: string;
+  storedUrl?: string;
   reset: boolean;
 }
 

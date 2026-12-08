@@ -88,3 +88,56 @@ async def test_save_rejects_unsupported_entity(hass, hass_ws_client, entry, dial
         }
     )
     assert (await client.receive_json())["result"]["errors"] == {"0": {"entity": "unsupported_entity"}}
+
+
+async def test_icons(hass, hass_ws_client, entry):
+    client = await _client(hass, hass_ws_client, entry)
+    await client.send_json_auto_id({"type": "dial_builder/icons"})
+    icons = (await client.receive_json())["result"]["icons"]
+    assert "lightbulb" in icons and "thermometer" in icons
+    assert len(icons) > 7000
+
+
+async def test_animation_preview(hass, hass_ws_client, hass_client, entry, dial, esphome_dir):
+    await _client(hass, hass_ws_client, entry)
+    client = await hass_client()
+    url = f"/api/dial_builder/animation/{dial.subentry_id}"
+    assert (await client.get(url)).status == 404
+
+    gif = esphome_dir / "dial_builder" / "kitchen-dial" / "animation.gif"
+    gif.parent.mkdir(parents=True)
+    gif.write_bytes(b"GIF89a")
+    response = await client.get(url)
+    assert response.status == 200
+    assert await response.read() == b"GIF89a"
+    assert (await client.get("/api/dial_builder/animation/nope")).status == 404
+
+
+async def test_delete_keeps_files_unless_asked(hass, hass_ws_client, entry, dial, esphome_dir):
+    hass.config_entries.async_update_subentry(
+        entry, dial, data={**dial.data, "apps": [{"key": "a", "type": "light", "entity": "light.a"}]}
+    )
+    client = await _client(hass, hass_ws_client, entry)
+    assert (esphome_dir / "kitchen-dial.yaml").exists()
+
+    await client.send_json_auto_id({"type": "dial_builder/delete", "dial_id": dial.subentry_id})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert dial.subentry_id not in entry.subentries
+    assert (esphome_dir / "kitchen-dial.yaml").exists()
+
+
+async def test_delete_with_files(hass, hass_ws_client, entry, dial, esphome_dir):
+    hass.config_entries.async_update_subentry(
+        entry, dial, data={**dial.data, "apps": [{"key": "a", "type": "light", "entity": "light.a"}]}
+    )
+    client = await _client(hass, hass_ws_client, entry)
+    other = esphome_dir / "dial_builder" / "office-dial"
+    other.mkdir(parents=True)
+
+    await client.send_json_auto_id({"type": "dial_builder/delete", "dial_id": dial.subentry_id, "delete_files": True})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert not (esphome_dir / "kitchen-dial.yaml").exists()
+    assert not (esphome_dir / "dial_builder" / "kitchen-dial").exists()
+    assert other.exists() and (esphome_dir / "dial_builder" / "core").exists()

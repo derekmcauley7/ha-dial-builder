@@ -2,7 +2,7 @@
 
 [![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=derekmcauley7&repository=ha-dial-builder&category=integration)
 
-Design an [M5Stack Dial v1.1](https://docs.m5stack.com/en/core/M5Dial) interface from the Home Assistant UI. Pick the entities you want on the Dial's menu, choose icons and colours, and Dial Builder writes a complete ESPHome config. Install it from ESPHome Builder and you're done — no YAML.
+Design an [M5Stack Dial v1.1](https://openelab.io/products/m5stack-dial-v1-1?sca_ref=11564963.RIgJIhmtfla) interface from the Home Assistant UI. Pick the entities you want on the Dial's menu, choose icons and colours, and Dial Builder writes a complete ESPHome config. Install it from ESPHome Builder and you're done — no YAML.
 
 ![The Dial Builder editor: a live preview of the Dial's menu ring next to its entity list](https://raw.githubusercontent.com/derekmcauley7/ha-dial-builder/main/docs/images/panel.png)
 

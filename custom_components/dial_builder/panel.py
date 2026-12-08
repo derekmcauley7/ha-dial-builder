@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components import frontend, panel_custom, websocket_api
-from homeassistant.components.http import StaticPathConfig
+from aiohttp import web
+from homeassistant.components import frontend, panel_custom, persistent_notification, websocket_api
+from homeassistant.components.http import KEY_HASS, HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 
@@ -18,6 +20,8 @@ from .config_flow import async_create_dial_data
 from .const import CONF_APPS, CONF_ESPHOME_DIR, CONF_SHOW_IN_SIDEBAR, CONF_VOICE, DOMAIN, SUBENTRY_DIAL
 from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists
 from .generator import APP_TYPES, DOMAIN_TYPES, MAX_APPS, MAX_FRAMES, SpecError, menu_layout, parse
+from .generator.generate import MARKER
+from .generator.spec import icon_names
 
 PANEL_PATH = "dial-builder"
 STATIC_URL = "/dial_builder_static"
@@ -31,8 +35,9 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND), cache_headers=False)])
         digest = await hass.async_add_executor_job(lambda: hashlib.sha256((FRONTEND / BUNDLE).read_bytes()).hexdigest())
         data["module_url"] = f"{STATIC_URL}/{BUNDLE}?v={digest[:12]}"
-        for command in (ws_list, ws_playlists, ws_save, ws_create):
+        for command in (ws_list, ws_playlists, ws_icons, ws_save, ws_create, ws_delete):
             websocket_api.async_register_command(hass, command)
+        hass.http.register_view(AnimationView)
     await _register(hass, entry.options.get(CONF_SHOW_IN_SIDEBAR, True))
 
 
@@ -69,6 +74,27 @@ def _hub(hass: HomeAssistant) -> ConfigEntry | None:
 def _dial(hub: ConfigEntry | None, dial_id: str) -> ConfigSubentry | None:
     sub = hub.subentries.get(dial_id) if hub else None
     return sub if sub and sub.subentry_type == SUBENTRY_DIAL else None
+
+
+def _animation(hub: ConfigEntry, dial: ConfigSubentry) -> Path:
+    return Path(hub.data[CONF_ESPHOME_DIR]) / "dial_builder" / dial.data["name"] / "animation.gif"
+
+
+class AnimationView(HomeAssistantView):
+    """The GIF a Dial's voice screen uses, so the panel can preview it."""
+
+    url = "/api/dial_builder/animation/{dial_id}"
+    name = "api:dial_builder:animation"
+
+    async def get(self, request: web.Request, dial_id: str) -> web.StreamResponse:
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden
+        hass = request.app[KEY_HASS]
+        hub = _hub(hass)
+        dial = _dial(hub, dial_id)
+        if dial is None or not await hass.async_add_executor_job(_animation(hub, dial).is_file):
+            raise web.HTTPNotFound
+        return web.FileResponse(_animation(hub, dial), headers={"Cache-Control": "no-cache"})
 
 
 def _meta() -> dict[str, Any]:
@@ -109,6 +135,13 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 @websocket_api.async_response
 async def ws_playlists(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     connection.send_result(msg["id"], {"playlists": await library_playlists(hass)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "dial_builder/icons"})
+@websocket_api.async_response
+async def ws_icons(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    connection.send_result(msg["id"], {"icons": await hass.async_add_executor_job(icon_names)})
 
 
 @websocket_api.require_admin
@@ -186,3 +219,32 @@ async def ws_create(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     )
     hass.config_entries.async_add_subentry(hub, dial)
     connection.send_result(msg["id"], {"dial_id": dial.subentry_id})
+
+
+def _delete_files(esphome_dir: Path, name: str) -> None:
+    device = esphome_dir / f"{name}.yaml"
+    if device.is_file() and device.read_text().startswith(MARKER):
+        device.unlink()
+    shutil.rmtree(esphome_dir / "dial_builder" / name, ignore_errors=True)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "dial_builder/delete",
+        vol.Required("dial_id"): str,
+        vol.Optional("delete_files", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    hub = _hub(hass)
+    dial = _dial(hub, msg["dial_id"])
+    if hub is None or dial is None:
+        connection.send_error(msg["id"], "not_found", "Unknown Dial")
+        return
+    if msg["delete_files"]:
+        await hass.async_add_executor_job(_delete_files, Path(hub.data[CONF_ESPHOME_DIR]), dial.data["name"])
+    hass.config_entries.async_remove_subentry(hub, dial.subentry_id)
+    persistent_notification.async_dismiss(hass, f"{DOMAIN}_{dial.subentry_id}")
+    connection.send_result(msg["id"])

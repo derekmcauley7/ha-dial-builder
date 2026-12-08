@@ -136,6 +136,10 @@ def _mdi() -> dict[str, str]:
     return json.loads((Path(__file__).parent / "mdi.json").read_text())
 
 
+def icon_names() -> list[str]:
+    return list(_mdi())
+
+
 def glyph(icon: str) -> str:
     name = icon.removeprefix("mdi:")
     try:
