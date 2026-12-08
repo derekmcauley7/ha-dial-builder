@@ -43,14 +43,15 @@
     "step": {
       "init": {
         "title": "Dial entities",
-        "description": "**Menu order**\n{apps}\n\n**Voice:** {voice}\n\nChanges are written when you choose Save.",
+        "description": "**Menu order**\n{apps}\n\n**Voice:** {voice}\n\nChanges are written when you choose Save. Prefer a visual editor? [Open Dial Builder](/dial-builder)",
         "menu_options": {
           "add_app": "Add entity",
           "edit_app": "Edit entity",
           "remove_app": "Remove entity",
           "move_app": "Change order",
           "voice": "Voice screen",
-          "save": "Save and write config"
+          "save": "Save and write config",
+          "sidebar": "Sidebar"
         }
       },
       "add_app": {
@@ -105,6 +106,13 @@
         "data_description": {
           "frames": "More frames look smoother but use more flash. 24 frames use about 1.2 MB.",
           "animation": "Any GIF. It is resized to 160×160 and sampled down to the frame count."
+        }
+      },
+      "sidebar": {
+        "title": "Sidebar",
+        "description": "Applies to all Dials and takes effect straight away. The editor stays available at [/dial-builder](/dial-builder).",
+        "data": {
+          "show_in_sidebar": "Show Dial Builder in the sidebar"
         }
       }
     },

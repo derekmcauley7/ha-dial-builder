@@ -13,7 +13,10 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 @pytest.fixture(autouse=True)
 def no_sidebar_panel():
-    with patch("custom_components.dial_builder.panel.panel_custom.async_register_panel", AsyncMock()) as register:
+    with (
+        patch("custom_components.dial_builder.panel.panel_custom.async_register_panel", AsyncMock()) as register,
+        patch("custom_components.dial_builder.panel.frontend.async_remove_panel"),
+    ):
         yield register
 
 

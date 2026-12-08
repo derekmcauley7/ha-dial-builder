@@ -36,6 +36,7 @@ from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlist
 from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
+from .panel import async_set_sidebar, sidebar_shown
 
 
 def _slug(text: str) -> str:
@@ -146,13 +147,24 @@ class DialBuilderOptionsFlow(OptionsFlow):
             menu.append("add_app")
         if self.apps:
             menu += ["edit_app", "remove_app", "move_app"]
-        menu += ["voice", "save"]
+        menu += ["voice", "sidebar", "save"]
         summary = "\n".join(f"{i}. {a['label']} ({a['entity']})" for i, a in enumerate(self.apps, 1))
         voice = self._voice["satellite"] if self._voice else "off"
         return self.async_show_menu(
             step_id="init",
             menu_options=menu,
             description_placeholders={"apps": summary or "No entities yet", "voice": voice},
+        )
+
+    async def async_step_sidebar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            await async_set_sidebar(self.hass, user_input["show_in_sidebar"])
+            return await self.async_step_init()
+        return self.async_show_form(
+            step_id="sidebar",
+            data_schema=vol.Schema(
+                {vol.Required("show_in_sidebar", default=sidebar_shown(self.hass)): BooleanSelector()}
+            ),
         )
 
     async def async_step_save(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -89,3 +89,18 @@ async def test_create(hass, hass_ws_client, esphome_dir):
     entry = hass.config_entries.async_get_entry(result["entry_id"])
     assert entry.data["name"] == "office-dial"
     assert "office_dial_api_key" in (esphome_dir / "secrets.yaml").read_text()
+
+
+async def test_sidebar_switch(hass, hass_ws_client, hass_storage, entry, no_sidebar_panel):
+    await _client(hass, hass_ws_client)
+    assert no_sidebar_panel.call_args.kwargs["sidebar_title"] == "Dial Builder"
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "sidebar"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"show_in_sidebar": False})
+    await hass.async_block_till_done()
+
+    assert result["type"] == "menu"
+    assert no_sidebar_panel.call_args.kwargs["sidebar_title"] is None
+    assert no_sidebar_panel.call_args.kwargs["frontend_url_path"] == "dial-builder"
+    assert hass_storage["dial_builder.settings"]["data"] == {"show_in_sidebar": False}

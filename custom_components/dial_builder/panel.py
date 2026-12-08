@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components import panel_custom, websocket_api
+from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.storage import Store
 
 from . import async_generate, spec_from_entry
 from .const import CONF_APPS, CONF_VOICE, DOMAIN
@@ -25,19 +26,42 @@ BUNDLE = "dial-builder-panel.js"
 
 
 async def async_setup_panel(hass: HomeAssistant) -> None:
+    store: Store[dict] = Store(hass, 1, f"{DOMAIN}.settings")
+    settings = await store.async_load() or {"show_in_sidebar": True}
     await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND), cache_headers=False)])
     digest = await hass.async_add_executor_job(lambda: hashlib.sha256((FRONTEND / BUNDLE).read_bytes()).hexdigest())
+    hass.data[DOMAIN] = {"store": store, "settings": settings, "module_url": f"{STATIC_URL}/{BUNDLE}?v={digest[:12]}"}
+    await _register_panel(hass)
+    for command in (ws_list, ws_playlists, ws_save, ws_create):
+        websocket_api.async_register_command(hass, command)
+
+
+async def _register_panel(hass: HomeAssistant) -> None:
+    data = hass.data[DOMAIN]
+    show = data["settings"]["show_in_sidebar"]
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name="dial-builder-panel",
-        module_url=f"{STATIC_URL}/{BUNDLE}?v={digest[:12]}",
-        sidebar_title="Dial Builder",
-        sidebar_icon="mdi:knob",
+        module_url=data["module_url"],
+        sidebar_title="Dial Builder" if show else None,
+        sidebar_icon="mdi:knob" if show else None,
         require_admin=True,
     )
-    for command in (ws_list, ws_playlists, ws_save, ws_create):
-        websocket_api.async_register_command(hass, command)
+
+
+def sidebar_shown(hass: HomeAssistant) -> bool:
+    return hass.data[DOMAIN]["settings"]["show_in_sidebar"]
+
+
+async def async_set_sidebar(hass: HomeAssistant, show: bool) -> None:
+    data = hass.data[DOMAIN]
+    if data["settings"]["show_in_sidebar"] == show:
+        return
+    data["settings"]["show_in_sidebar"] = show
+    await data["store"].async_save(data["settings"])
+    frontend.async_remove_panel(hass, PANEL_PATH)
+    await _register_panel(hass)
 
 
 def _meta(hass: HomeAssistant) -> dict[str, Any]:
