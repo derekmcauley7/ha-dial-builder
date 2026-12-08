@@ -72,9 +72,9 @@
         },
         "add_app": {
           "title": "Add entity",
-          "description": "Lights, climate, covers, music players, switches, fans, valves, numbers, humidifiers, water heaters, buttons, scripts, scenes, selects, sensors and locks are supported.",
+          "description": "What do you want to add? Locks need a long press on the Dial to lock or unlock.",
           "data": {
-            "entity": "Entity"
+            "type": "Type"
           }
         },
         "app": {
@@ -89,8 +89,7 @@
           "data_description": {
             "label": "Shown on the menu. Defaults to the entity name.",
             "playlists": "Music Assistant playlists to pick from on the Dial."
-          },
-          "description": "Type: {type}. Locks need a long press on the Dial to lock or unlock."
+          }
         },
         "edit_app": {
           "title": "Edit entity",

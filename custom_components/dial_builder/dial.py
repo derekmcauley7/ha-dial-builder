@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from PIL import Image
 
 from .const import CONF_ESPHOME_DIR
-from .generator import APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
+from .generator import DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
 
 COVER_SET_POSITION = 4
 DEFAULT_VOICE_COLOUR = "0x4FC3F7"
@@ -118,14 +118,6 @@ async def build_app(
     if app_type == "binary_sensor":
         app["on_text"], app["off_text"] = BINARY_TEXT.get(attributes.get("device_class"), ("ON", "OFF"))
     return app, {}
-
-
-def default_icon(hass: HomeAssistant, entity: str) -> str:
-    """The entity's own icon if it has one, otherwise its type's default."""
-    state = hass.states.get(entity)
-    if state and (icon := state.attributes.get("icon")):
-        return icon
-    return APP_TYPES[DOMAIN_TYPES[entity.split(".", 1)[0]]]["icon"]
 
 
 def store_gif(hass: HomeAssistant, entry_data: dict, file_id: str) -> str | None:

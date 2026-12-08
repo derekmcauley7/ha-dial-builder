@@ -39,8 +39,8 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import CONF_APPS, CONF_ESPHOME_DIR, CONF_SECRETS, CONF_SHOW_IN_SIDEBAR, CONF_VOICE, DOMAIN, SUBENTRY_DIAL
-from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, default_icon, library_playlists, rgb
-from .generator import APP_TYPES, DOMAIN_TYPES, MAX_APPS, MAX_FRAMES
+from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, rgb
+from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
 
@@ -174,7 +174,6 @@ class DialSubentryFlow(ConfigSubentryFlow):
         self._type: str | None = None
         self._index: int | None = None
         self._playlists: list[dict] | None = None
-        self._new_entity: str | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
@@ -228,13 +227,18 @@ class DialSubentryFlow(ConfigSubentryFlow):
 
     async def async_step_add_app(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
-            self._new_entity = user_input["entity"]
-            self._type, self._index = DOMAIN_TYPES[self._new_entity.split(".", 1)[0]], None
+            self._type, self._index = user_input["type"], None
             return await self.async_step_app()
         return self.async_show_form(
             step_id="add_app",
             data_schema=vol.Schema(
-                {vol.Required("entity"): EntitySelector(EntitySelectorConfig(domain=sorted(DOMAIN_TYPES)))}
+                {
+                    vol.Required("type"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=list(APP_TYPES), translation_key="app_type", mode=SelectSelectorMode.LIST
+                        )
+                    )
+                }
             ),
         )
 
@@ -314,7 +318,7 @@ class DialSubentryFlow(ConfigSubentryFlow):
                 "playlists": [p["uri"] for p in current.get("playlists", [])],
             }
             if current
-            else {"entity": self._new_entity, "icon": default_icon(self.hass, self._new_entity)}
+            else None
         )
         return self.async_show_form(
             step_id="app",

@@ -46,6 +46,7 @@ class DialBuilderPanel extends LitElement {
     message: { state: true },
     playlists: { state: true },
     creating: { state: true },
+    picking: { state: true },
     createForm: { state: true },
   };
 
@@ -63,6 +64,7 @@ class DialBuilderPanel extends LitElement {
   declare message: string;
   declare playlists?: Playlist[] | null;
   declare creating: boolean;
+  declare picking: boolean;
   declare createForm: Record<string, string>;
   private loaded = false;
 
@@ -76,6 +78,7 @@ class DialBuilderPanel extends LitElement {
     this.saving = false;
     this.message = "";
     this.creating = false;
+    this.picking = false;
     this.createForm = {};
   }
 
@@ -132,9 +135,12 @@ class DialBuilderPanel extends LitElement {
     this.message = "";
   }
 
-  private addApp() {
-    this.apps = [...this.apps, { type: "", entity: "", label: "", icon: "mdi:help-circle", colour: "#666666", playlists: [] }];
+  private addApp(type: string) {
+    const meta = this.meta!.types[type];
+    this.apps = [...this.apps, { type, entity: "", label: "", icon: meta.icon, colour: toHash(meta.colour), playlists: [] }];
     this.selected = this.apps.length - 1;
+    this.picking = false;
+    if (type === "media") this.loadPlaylists();
     this.change();
   }
 
@@ -374,7 +380,18 @@ class DialBuilderPanel extends LitElement {
           </li>`,
         )}
       </ol>
-      <button class="secondary" ?disabled=${full} @click=${this.addApp}>+ Add entity</button>
+      ${this.picking
+        ? html`<p class="hint">What do you want to add?</p>
+            <div class="types">
+              ${Object.entries(this.meta!.types).map(
+                ([type, meta]) => html`<button class="type" @click=${() => this.addApp(type)}>
+                  <span class="swatch" style="background:${toHash(meta.colour)}"><ha-icon .icon=${meta.icon}></ha-icon></span>
+                  ${this.typeName(type)}
+                </button>`,
+              )}
+            </div>
+            <button class="secondary" @click=${() => (this.picking = false)}>Cancel</button>`
+        : html`<button class="secondary" ?disabled=${full} @click=${() => (this.picking = true)}>+ Add entity</button>`}
     </div>`;
   }
 
@@ -395,10 +412,10 @@ class DialBuilderPanel extends LitElement {
         <input
           list="entities"
           .value=${app.entity}
-          placeholder="Search entities"
+          placeholder="Search by name or ID"
           @change=${(e: Event) => this.chooseEntity((e.target as HTMLInputElement).value.trim())}
         />
-        ${this.entityList("entities", Object.keys(this.meta!.domain_types))}
+        ${this.entityList("entities", this.meta!.types[app.type]?.domains || Object.keys(this.meta!.domain_types))}
         ${unsupported ? html`<span class="error">${this.error("unsupported_entity")}</span>` : err("entity")}
       </label>
       ${this.meta!.types[app.type]?.holds
@@ -716,6 +733,26 @@ class DialBuilderPanel extends LitElement {
     }
     .name {
       flex: 1;
+    }
+    .types {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .type {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border: 1px solid var(--divider-color);
+      border-radius: 10px;
+      background: var(--secondary-background-color);
+      color: var(--primary-text-color);
+      text-align: left;
+    }
+    .type:hover {
+      border-color: var(--primary-color);
     }
     .badge {
       color: var(--error-color);

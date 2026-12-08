@@ -110,7 +110,7 @@ async def _menu(hass, flow_id, choice):
 
 async def _add(hass, flow_id, app_type, **data):
     await _menu(hass, flow_id, "add_app")
-    await hass.config_entries.subentries.async_configure(flow_id, {"entity": data["entity"]})
+    await hass.config_entries.subentries.async_configure(flow_id, {"type": app_type})
     return await hass.config_entries.subentries.async_configure(flow_id, data)
 
 
@@ -310,16 +310,14 @@ async def test_new_types_capture_extras(hass, entry, dial):
     await _setup(hass, entry)
     flow = await _reconfigure(hass, entry, dial)
 
-    await _menu(hass, flow, "add_app")
-    result = await hass.config_entries.subentries.async_configure(flow, {"entity": "lock.front"})
-    assert result["step_id"] == "app"
-    schema_icon = next(k for k in result["data_schema"].schema if k == "icon")
-    assert schema_icon.description["suggested_value"] == "mdi:door-closed-lock"
-    await hass.config_entries.subentries.async_configure(
-        flow, {"entity": "lock.front", "icon": "mdi:door-closed-lock", "colour": [1, 2, 3]}
-    )
-    for entity in ("binary_sensor.front_door", "select.mode", "sensor.outside"):
-        await _add(hass, flow, None, entity=entity, icon="mdi:gauge", colour=[1, 2, 3])
+    await _add(hass, flow, "lock", entity="lock.front", icon="mdi:door-closed-lock", colour=[1, 2, 3])
+    for app_type, entity in (
+        ("binary_sensor", "binary_sensor.front_door"),
+        ("select", "select.mode"),
+        ("sensor", "sensor.outside"),
+    ):
+        result = await _add(hass, flow, app_type, entity=entity, icon="mdi:gauge", colour=[1, 2, 3])
+        assert result["type"] is FlowResultType.MENU
     await _menu(hass, flow, "save")
     await hass.async_block_till_done()
 
