@@ -57,7 +57,7 @@ Or add it by hand: HACS → ⋮ → Custom repositories → `https://github.com/
    Or go to **Settings → Devices & services → Add integration → Dial Builder.** Confirm your ESPHome folder. If ESPHome doesn't have your Wi-Fi details yet, Dial Builder asks for them and saves them to `secrets.yaml`.
 2. Open **Dial Builder** in the sidebar and choose **+ New Dial** (or use **Add Dial** on the integration page). An API encryption key is generated for each Dial.
 3. Add entities, drag them around the ring to set the order, pick icons and colours, and optionally set up the voice screen. Choose **Save and write config**.
-4. In **ESPHome Builder**, the new device appears. Choose **Install** — use a USB cable the first time, **Wirelessly** after that.
+4. The first time, install from **ESPHome Builder** with a USB cable: the new device appears there, choose **Install**. After that, choose **Install on Dial** in Dial Builder to compile and send changes over Wi-Fi. (That button needs ESPHome Builder running as a Home Assistant app; otherwise keep using **Install → Wirelessly** in ESPHome Builder.)
 5. Add the Dial in **Settings → Devices & services → ESPHome**, then open its **Configure** and tick **Allow the device to perform Home Assistant actions**.
 
 Every time you save, the config is rewritten and a notification reminds you to install the update.

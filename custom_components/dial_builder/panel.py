@@ -30,6 +30,7 @@ from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlist
 from .generator import APP_TYPES, DOMAIN_TYPES, MAX_APPS, MAX_FRAMES, SpecError, menu_layout, parse
 from .generator.generate import MARKER
 from .generator.spec import icon_names
+from .install import can_install, ws_install
 
 PANEL_PATH = "dial-builder"
 STATIC_URL = "/dial_builder_static"
@@ -43,7 +44,7 @@ async def async_setup_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND), cache_headers=False)])
         digest = await hass.async_add_executor_job(lambda: hashlib.sha256((FRONTEND / BUNDLE).read_bytes()).hexdigest())
         data["module_url"] = f"{STATIC_URL}/{BUNDLE}?v={digest[:12]}"
-        for command in (ws_list, ws_playlists, ws_icons, ws_save, ws_create, ws_delete):
+        for command in (ws_list, ws_playlists, ws_icons, ws_save, ws_create, ws_delete, ws_install):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(AnimationView)
     await _register(hass, entry.options.get(CONF_SHOW_IN_SIDEBAR, True))
@@ -105,7 +106,7 @@ class AnimationView(HomeAssistantView):
         return web.FileResponse(_animation(hub, dial), headers={"Cache-Control": "no-cache"})
 
 
-def _meta(hub: ConfigEntry | None) -> dict[str, Any]:
+def _meta(hass: HomeAssistant, hub: ConfigEntry | None) -> dict[str, Any]:
     layouts = {}
     for count in range(1, MAX_APPS + 1):
         points, size, label_y = menu_layout(count)
@@ -118,6 +119,7 @@ def _meta(hub: ConfigEntry | None) -> dict[str, Any]:
         "layouts": layouts,
         "voice_colour": DEFAULT_VOICE_COLOUR,
         "names_in_capitals": names_in_capitals(hub.options) if hub else True,
+        "can_install": can_install(hass),
     }
 
 
@@ -136,7 +138,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         }
         for sub in (dials(hub) if hub else [])
     ]
-    connection.send_result(msg["id"], {"dials": result, "meta": _meta(hub)})
+    connection.send_result(msg["id"], {"dials": result, "meta": _meta(hass, hub)})
 
 
 @websocket_api.require_admin

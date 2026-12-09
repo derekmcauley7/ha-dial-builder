@@ -1,7 +1,7 @@
 {
   "domain": "dial_builder",
   "name": "Dial Builder",
-  "after_dependencies": ["frontend", "music_assistant", "panel_custom"],
+  "after_dependencies": ["esphome", "frontend", "music_assistant", "panel_custom"],
   "categories": ["diy_makers.boards_hardware", "buttons_remotes"],
   "codeowners": ["@derekmcauley7"],
   "config_flow": true,
@@ -12,5 +12,5 @@
   "issue_tracker": "https://github.com/derekmcauley7/ha-dial-builder/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.5"
+  "version": "0.3.6"
 }

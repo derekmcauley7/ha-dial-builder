@@ -2,9 +2,32 @@ import { LitElement, css, html, nothing } from "lit";
 import "./dial-ring";
 import "./entity-picker";
 import "./icon-picker";
-import type { Dial, EditApp, EditVoice, Errors, Hass, Meta, Playlist, StoredApp, StoredVoice } from "./types";
+import type {
+  Dial,
+  EditApp,
+  EditVoice,
+  Errors,
+  Hass,
+  Install,
+  InstallEvent,
+  Meta,
+  Playlist,
+  StoredApp,
+  StoredVoice,
+} from "./types";
 
 const DOMAIN = "dial_builder";
+
+const INSTALL_ERRORS: Record<string, string> = {
+  no_dashboard: "ESPHome Builder isn't linked to Home Assistant, so install from ESPHome Builder instead.",
+  already_installing: "This Dial is already being installed.",
+  not_in_dashboard:
+    "ESPHome Builder doesn't list this Dial. Check that Dial Builder writes to ESPHome Builder's folder.",
+  compile_failed: "Compiling failed. The log below shows why.",
+  upload_failed:
+    "The Dial didn't take the update. Check it's on and connected to Wi-Fi. A new Dial needs its first install over USB from ESPHome Builder.",
+};
+const MAX_LOG = 400;
 
 const toHash = (colour: string) => "#" + colour.replace(/^0x/i, "").toLowerCase();
 
@@ -50,6 +73,7 @@ class DialBuilderPanel extends LitElement {
     creating: { state: true },
     picking: { state: true },
     deleting: { state: true },
+    install: { state: true },
     createForm: { state: true },
   };
 
@@ -69,6 +93,8 @@ class DialBuilderPanel extends LitElement {
   declare creating: boolean;
   declare picking: boolean;
   declare deleting?: { deleteFiles: boolean; busy: boolean };
+  declare install?: Install;
+  private unsubscribe?: () => void;
   declare createForm: Record<string, string>;
   private loaded = false;
 
@@ -87,6 +113,8 @@ class DialBuilderPanel extends LitElement {
   }
 
   updated() {
+    const log = this.renderRoot.querySelector(".log");
+    if (log) log.scrollTop = log.scrollHeight;
     if (this.hass && !this.loaded) {
       this.loaded = true;
       Promise.all(["config_subentries", "selector"].map((c) => this.hass.loadBackendTranslation(c, DOMAIN))).then(
@@ -210,7 +238,7 @@ class DialBuilderPanel extends LitElement {
     this.updateVoice({ animation: file_id, animationName: file.name, previewUrl: URL.createObjectURL(file), reset: false });
   }
 
-  private async save() {
+  private async save(): Promise<boolean> {
     const voice = this.voice!;
     this.saving = true;
     try {
@@ -232,15 +260,19 @@ class DialBuilderPanel extends LitElement {
         this.errors = result.errors;
         const first = Object.keys(result.errors).find((k) => /^\d+$/.test(k));
         if (first !== undefined) this.selected = Number(first);
-        return;
+        return false;
       }
       const dial = this.dials.find((d) => d.dial_id === this.current)!;
       dial.apps = result.apps!;
       dial.voice = result.voice ?? null;
       this.open(dial);
-      this.message = "Config written. Install it from ESPHome Builder.";
+      this.message = this.meta!.can_install
+        ? "Config written. Choose Install on Dial to put it on the Dial."
+        : "Config written. Install it from ESPHome Builder.";
+      return true;
     } catch (err: any) {
       this.errors = { base: err?.message || String(err) };
+      return false;
     } finally {
       this.saving = false;
     }
@@ -261,6 +293,84 @@ class DialBuilderPanel extends LitElement {
     this.createForm = {};
     this.errors = {};
     await this.load(result.dial_id);
+  }
+
+  private async startInstall() {
+    this.install = { stage: "saving", log: [] };
+    if (this.dirty && !(await this.save())) {
+      this.install = undefined;
+      return;
+    }
+    this.message = "";
+    this.install = { stage: "compiling", log: [] };
+    this.unsubscribe = await this.hass.connection.subscribeMessage<InstallEvent>(
+      (event) => this.onInstallEvent(event),
+      { type: "dial_builder/install", dial_id: this.current },
+    );
+  }
+
+  private onInstallEvent(event: InstallEvent) {
+    if (!this.install) return;
+    const install = { ...this.install };
+    if (event.line !== undefined) install.log = [...install.log, ...event.line.split(/\r?\n|\r/)].slice(-MAX_LOG);
+    if (event.stage) install.stage = event.stage;
+    if (event.progress !== undefined) install.progress = event.progress;
+    if (event.error) install.error = event.error;
+    this.install = install;
+    if (event.stage === "done" || event.stage === "failed") this.stopListening();
+  }
+
+  private stopListening() {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.stopListening();
+  }
+
+  private renderInstall() {
+    const install = this.install;
+    const dial = this.dials.find((d) => d.dial_id === this.current);
+    if (!install || install.hidden || !dial) return nothing;
+    const running = install.stage !== "done" && install.stage !== "failed";
+    const status = {
+      saving: "Saving the config…",
+      compiling: "Compiling the firmware. This can take a few minutes, longer the first time.",
+      uploading: `Sending it to the Dial over Wi-Fi… ${install.progress ?? 0}%`,
+      done: "Installed. The Dial is restarting with the new config.",
+      failed: INSTALL_ERRORS[install.error ?? ""] ?? `Install failed (${install.error}).`,
+    }[install.stage];
+    return html`<div class="scrim">
+      <div class="dialog install" role="dialog" aria-modal="true">
+        <h2>Install on ${dial.title}</h2>
+        <p class=${install.stage === "failed" ? "error" : install.stage === "done" ? "ok" : ""}>${status}</p>
+        ${running
+          ? html`<div class="bar">
+              <span
+                class=${install.stage === "uploading" ? "" : "busy"}
+                style=${install.stage === "uploading" ? `width: ${install.progress ?? 0}%` : ""}
+              ></span>
+            </div>`
+          : nothing}
+        ${install.log.length
+          ? html`<details ?open=${install.stage === "failed"}>
+              <summary>Log</summary>
+              <pre class="log">${install.log.join("\n")}</pre>
+            </details>`
+          : nothing}
+        <div class="actions">
+          <button
+            class="${running ? "secondary" : "primary"}"
+            @click=${() => (this.install = running ? { ...install, hidden: true } : undefined)}
+          >
+            ${running ? "Hide" : "Close"}
+          </button>
+        </div>
+        ${running ? html`<p class="small">Hiding this doesn't stop the install.</p>` : nothing}
+      </div>
+    </div>`;
   }
 
   private async deleteDial() {
@@ -334,7 +444,7 @@ class DialBuilderPanel extends LitElement {
             </button>`
           : nothing}
       </div>
-      ${this.renderDelete()}
+      ${this.renderDelete()} ${this.renderInstall()}
       ${this.creating ? this.renderCreate() : this.renderDial()}
     `;
   }
@@ -396,9 +506,22 @@ class DialBuilderPanel extends LitElement {
       <div class="savebar">
         ${base ? html`<span class="error">${this.error(base)}</span>` : nothing}
         ${this.message ? html`<span class="ok">${this.message}</span>` : nothing}
-        <button class="primary" ?disabled=${!this.dirty || this.saving} @click=${this.save}>
+        <button
+          class=${this.meta!.can_install ? "secondary" : "primary"}
+          ?disabled=${!this.dirty || this.saving}
+          @click=${this.save}
+        >
           ${this.saving ? "Saving…" : "Save and write config"}
         </button>
+        ${this.meta!.can_install
+          ? this.install?.hidden
+            ? html`<button class="primary" @click=${() => (this.install = { ...this.install!, hidden: false })}>
+                Installing… show progress
+              </button>`
+            : html`<button class="primary" ?disabled=${this.saving || !!this.install} @click=${this.startInstall}>
+                ${this.dirty ? "Save and install on Dial" : "Install on Dial"}
+              </button>`
+          : nothing}
       </div>
     `;
   }
@@ -700,6 +823,50 @@ class DialBuilderPanel extends LitElement {
     .dialog p {
       color: var(--secondary-text-color);
       line-height: 1.5;
+    }
+    .dialog.install {
+      width: 560px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .bar {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--divider-color);
+      overflow: hidden;
+      margin: 8px 0 16px;
+    }
+    .bar span {
+      display: block;
+      height: 100%;
+      background: var(--primary-color);
+      transition: width 0.3s;
+    }
+    .bar span.busy {
+      width: 30%;
+      animation: slide 1.4s ease-in-out infinite;
+    }
+    @keyframes slide {
+      from {
+        transform: translateX(-100%);
+      }
+      to {
+        transform: translateX(340%);
+      }
+    }
+    .log {
+      max-height: 240px;
+      overflow: auto;
+      font-size: 11px;
+      line-height: 1.4;
+      background: var(--primary-background-color);
+      border-radius: 8px;
+      padding: 8px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .small {
+      font-size: 12px;
     }
     .layout {
       display: flex;

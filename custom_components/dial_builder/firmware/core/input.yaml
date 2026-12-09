@@ -109,6 +109,9 @@ script:
                       id(touch).disable_loop();
                       id(touch).call_setup();
                       id(touch).enable_loop();
+            - lambda: |-
+                // Keep the controller scanning; its automatic low-power mode can stop it reporting touches.
+                if (!id(touch).is_failed()) id(touch).write_byte(0x86, 0x00);
 
   - id: go_home
     then:

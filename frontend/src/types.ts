@@ -10,6 +10,24 @@ export interface Hass {
   fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
   localize(key: string, ...args: unknown[]): string;
   loadBackendTranslation(category: string, integration?: string): Promise<unknown>;
+  connection: {
+    subscribeMessage<T>(callback: (event: T) => void, msg: Record<string, unknown>): Promise<() => void>;
+  };
+}
+
+export interface InstallEvent {
+  stage?: "compiling" | "uploading" | "done" | "failed";
+  progress?: number;
+  line?: string;
+  error?: string;
+}
+
+export interface Install {
+  stage: "saving" | "compiling" | "uploading" | "done" | "failed";
+  progress?: number;
+  error?: string;
+  log: string[];
+  hidden?: boolean;
 }
 
 export interface Playlist {
@@ -57,6 +75,7 @@ export interface Meta {
   layouts: Record<string, Layout>;
   voice_colour: string;
   names_in_capitals: boolean;
+  can_install: boolean;
 }
 
 export interface EditApp {
