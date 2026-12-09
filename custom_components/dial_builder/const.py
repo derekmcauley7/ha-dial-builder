@@ -1,3 +1,6 @@
+from collections.abc import Mapping
+from typing import Any
+
 DOMAIN = "dial_builder"
 SUBENTRY_DIAL = "dial"
 
@@ -10,3 +13,7 @@ CONF_HA_URL = "ha_url"
 CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
 
 SERVICE_GENERATE = "generate"
+
+
+def names_in_capitals(options: Mapping[str, Any]) -> bool:
+    return options.get(CONF_NAMES_IN_CAPITALS, options.get("uppercase", True))

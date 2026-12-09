@@ -25,6 +25,7 @@ from .const import (
     DOMAIN,
     SERVICE_GENERATE,
     SUBENTRY_DIAL,
+    names_in_capitals,
 )
 from .generator import SpecError, generate
 
@@ -62,7 +63,7 @@ def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **ch
         CONF_SECRETS: {**entry.data[CONF_SECRETS], "api_key": data["api_key"]},
         CONF_APPS: data.get(CONF_APPS, []),
         CONF_VOICE: data.get(CONF_VOICE),
-        CONF_NAMES_IN_CAPITALS: entry.options.get(CONF_NAMES_IN_CAPITALS, True),
+        CONF_NAMES_IN_CAPITALS: names_in_capitals(entry.options),
         CONF_HA_URL: local_url(hass),
     }
 

@@ -47,6 +47,7 @@ from .const import (
     CONF_VOICE,
     DOMAIN,
     SUBENTRY_DIAL,
+    names_in_capitals,
 )
 from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, plain_label, rgb
 from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
@@ -164,7 +165,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         options = self.config_entry.options
         if user_input is not None:
-            if options.get(CONF_NAMES_IN_CAPITALS, True) and not user_input[CONF_NAMES_IN_CAPITALS]:
+            if names_in_capitals(options) and not user_input[CONF_NAMES_IN_CAPITALS]:
                 self._plain_labels()
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
@@ -174,9 +175,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
                     vol.Required(
                         CONF_SHOW_IN_SIDEBAR, default=options.get(CONF_SHOW_IN_SIDEBAR, True)
                     ): BooleanSelector(),
-                    vol.Required(
-                        CONF_NAMES_IN_CAPITALS, default=options.get(CONF_NAMES_IN_CAPITALS, True)
-                    ): BooleanSelector(),
+                    vol.Required(CONF_NAMES_IN_CAPITALS, default=names_in_capitals(options)): BooleanSelector(),
                 }
             ),
         )
