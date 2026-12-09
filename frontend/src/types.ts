@@ -6,6 +6,7 @@ export interface HassEntity {
 
 export interface Hass {
   states: Record<string, HassEntity>;
+  entities: Record<string, { platform?: string }>;
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
   fetchWithAuth(path: string, init?: RequestInit): Promise<Response>;
   localize(key: string, ...args: unknown[]): string;
@@ -68,7 +69,7 @@ export interface Layout {
 }
 
 export interface Meta {
-  types: Record<string, { domains: string[]; icon: string; colour: string; holds?: boolean }>;
+  types: Record<string, { domains: string[]; integration?: string; icon: string; colour: string; holds?: boolean }>;
   domain_types: Record<string, string>;
   max_apps: number;
   max_frames: number;

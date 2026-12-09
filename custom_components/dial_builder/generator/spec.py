@@ -14,7 +14,13 @@ class SpecError(ValueError):
 APP_TYPES: dict[str, dict] = {
     "climate": {"domains": ["climate"], "template": "climate", "icon": "mdi:thermometer", "colour": "0x3B8EDB"},
     "light": {"domains": ["light"], "template": "light", "icon": "mdi:lightbulb", "colour": "0xE8A41C"},
-    "media": {"domains": ["media_player"], "template": "media", "icon": "mdi:playlist-music", "colour": "0x3FA34D"},
+    "media": {
+        "domains": ["media_player"],
+        "integration": "music_assistant",
+        "template": "media",
+        "icon": "mdi:playlist-music",
+        "colour": "0x3FA34D",
+    },
     "cover": {"domains": ["cover"], "template": "cover", "icon": "mdi:blinds", "colour": "0x4FC3F7"},
     "toggle": {
         "domains": ["switch", "input_boolean", "siren"],

@@ -10,10 +10,11 @@ from typing import Any
 
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from PIL import Image
 
 from .const import CONF_ESPHOME_DIR
-from .generator import DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
+from .generator import APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
 
 COVER_SET_POSITION = 4
 DEFAULT_VOICE_COLOUR = "0x4FC3F7"
@@ -102,6 +103,9 @@ async def build_app(
         errors["icon"] = "unknown_icon"
     if app_type == "cover" and not attributes.get("supported_features", 0) & COVER_SET_POSITION:
         errors["entity"] = "cover_no_position"
+    integration = APP_TYPES[app_type].get("integration")
+    if integration and getattr(er.async_get(hass).async_get(entity), "platform", None) != integration:
+        errors["entity"] = f"needs_{integration}"
     if errors:
         return None, errors
 

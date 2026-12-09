@@ -350,8 +350,11 @@ class DialSubentryFlow(ConfigSubentryFlow):
                 self._playlists = None
                 return await self.async_step_reconfigure()
 
+        entity_filter = EntitySelectorConfig(domain=meta["domains"])
+        if "integration" in meta:
+            entity_filter["integration"] = meta["integration"]
         fields: dict[Any, Any] = {
-            vol.Required("entity"): EntitySelector(EntitySelectorConfig(domain=meta["domains"])),
+            vol.Required("entity"): EntitySelector(entity_filter),
             vol.Optional("label"): TextSelector(),
             vol.Required("icon", default=meta["icon"]): IconSelector(),
             vol.Required("colour", default=rgb(meta["colour"])): ColorRGBSelector(),

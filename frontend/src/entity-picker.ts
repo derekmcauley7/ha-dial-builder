@@ -8,6 +8,7 @@ export class EntityPicker extends LitElement {
   static properties = {
     hass: { attribute: false },
     domains: { attribute: false },
+    integration: { type: String },
     value: { type: String },
     placeholder: { type: String },
     query: { state: true },
@@ -17,6 +18,7 @@ export class EntityPicker extends LitElement {
 
   declare hass: Hass;
   declare domains: string[];
+  declare integration?: string;
   declare value: string;
   declare placeholder: string;
   declare query: string;
@@ -41,6 +43,11 @@ export class EntityPicker extends LitElement {
     const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
     return Object.values(this.hass.states)
       .filter((s) => this.domains.includes(s.entity_id.split(".")[0]))
+      .filter(
+        (s) =>
+          !this.integration ||
+          (this.hass.entities[s.entity_id]?.platform === this.integration && s.state !== "unavailable"),
+      )
       .filter((s) => {
         const text = `${s.entity_id} ${this.name(s)}`.toLowerCase();
         return words.every((w) => text.includes(w));
@@ -96,7 +103,11 @@ export class EntityPicker extends LitElement {
                     <span class="id">${s.entity_id}</span>
                   </li>`,
                 )
-              : html`<li class="none">No matching entities</li>`}
+              : html`<li class="none">
+                  ${this.integration === "music_assistant"
+                    ? "No Music Assistant players found. Playlists need Music Assistant."
+                    : "No matching entities"}
+                </li>`}
           </ul>`
         : nothing}
     `;

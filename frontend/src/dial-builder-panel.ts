@@ -582,6 +582,7 @@ class DialBuilderPanel extends LitElement {
         <dial-entity-picker
           .hass=${this.hass}
           .domains=${this.meta!.types[app.type]?.domains || Object.keys(this.meta!.domain_types)}
+          .integration=${this.meta!.types[app.type]?.integration}
           .value=${app.entity}
           @value-changed=${(e: CustomEvent) => this.chooseEntity(e.detail)}
         ></dial-entity-picker>

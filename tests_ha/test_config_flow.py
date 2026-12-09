@@ -7,6 +7,7 @@ import yaml
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from PIL import Image
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -218,6 +219,7 @@ async def test_media_picks_music_assistant_playlists(hass, entry, dial):
         },
         supports_response=SupportsResponse.ONLY,
     )
+    er.async_get(hass).async_get_or_create("media_player", "music_assistant", "pe", suggested_object_id="pe")
     hass.states.async_set("media_player.pe", "idle")
     await _setup(hass, entry)
     flow = await _reconfigure(hass, entry, dial)
@@ -237,6 +239,15 @@ async def test_media_picks_music_assistant_playlists(hass, entry, dial):
         {"name": "gym", "uri": "library://playlist/93"},
         {"name": "library://playlist/7", "uri": "library://playlist/7"},
     ]
+
+
+async def test_media_needs_music_assistant_player(hass, entry, dial):
+    er.async_get(hass).async_get_or_create("media_player", "esphome", "pe", suggested_object_id="pe_speaker")
+    hass.states.async_set("media_player.pe_speaker", "idle")
+    await _setup(hass, entry)
+    flow = await _reconfigure(hass, entry, dial)
+    result = await _add(hass, flow, "media", entity="media_player.pe_speaker", icon="mdi:music", colour=[1, 2, 3])
+    assert result["errors"] == {"entity": "needs_music_assistant"}
 
 
 async def test_voice_upload(hass, entry, dial, esphome_dir, tmp_path):

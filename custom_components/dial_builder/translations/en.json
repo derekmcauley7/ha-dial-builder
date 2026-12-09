@@ -136,7 +136,8 @@
         "unknown_icon": "This icon is not in the bundled Material Design Icons set.",
         "cover_no_position": "This cover does not support setting a position.",
         "invalid_gif": "That file is not a GIF.",
-        "unsupported_entity": "Dial Builder can't control this kind of entity yet."
+        "unsupported_entity": "Dial Builder can't control this kind of entity yet.",
+        "needs_music_assistant": "Choose a Music Assistant player. The Dial plays playlists through Music Assistant, so other media players won't work."
       },
       "abort": {
         "reconfigure_successful": "Saved. The ESPHome config has been written."
