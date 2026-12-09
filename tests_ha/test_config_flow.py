@@ -23,11 +23,10 @@ async def _setup(hass, entry):
 
 async def test_setup_creates_dial_builder_entry(hass, esphome_dir):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"esphome_dir": str(esphome_dir), "secrets": WIFI_NAMES}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(esphome_dir)})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Dial Builder"
+    assert result["data"] == {"esphome_dir": str(esphome_dir), "secrets": WIFI_NAMES}
     assert result["options"] == {"show_in_sidebar": True}
 
     again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
@@ -37,14 +36,27 @@ async def test_setup_creates_dial_builder_entry(hass, esphome_dir):
 
 async def test_setup_errors(hass, tmp_path):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"esphome_dir": "/nope", "secrets": WIFI_NAMES}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": "/nope"})
     assert result["errors"] == {"esphome_dir": "folder_not_writable"}
+    (tmp_path / "secrets.yaml").write_text("broken: [\n")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(tmp_path)})
+    assert result["errors"] == {"base": "secrets_unreadable"}
+
+
+async def test_setup_asks_for_wifi_when_missing(hass, tmp_path):
+    (tmp_path / "secrets.yaml").write_text("other: 1")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(tmp_path)})
+    assert result["step_id"] == "wifi"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"esphome_dir": str(tmp_path), "secrets": WIFI_NAMES}
+        result["flow_id"], {"ssid": "My Home: 5G", "password": 'p"ss#word'}
     )
-    assert result["errors"] == {"base": "missing_wifi_secrets"}
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert yaml.safe_load((tmp_path / "secrets.yaml").read_text()) == {
+        "other": 1,
+        "wifi_ssid": "My Home: 5G",
+        "wifi_password": 'p"ss#word',
+    }
 
 
 async def test_sidebar_option(hass, entry, no_sidebar_panel):

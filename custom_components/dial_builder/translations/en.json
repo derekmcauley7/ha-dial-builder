@@ -6,24 +6,21 @@
         "description": "Dial Builder writes ESPHome configs for your M5Stack Dials into your ESPHome folder. Add Dials afterwards with **Add Dial**, or from **Dial Builder** in the sidebar.",
         "data": {
           "esphome_dir": "ESPHome folder"
-        },
-        "sections": {
-          "secrets": {
-            "name": "Wi-Fi secret names",
-            "description": "Names of the Wi-Fi entries in your ESPHome secrets.yaml.",
-            "data": {
-              "wifi_ssid": "Wi-Fi SSID",
-              "wifi_password": "Wi-Fi password"
-            }
-          }
+        }
+      },
+      "wifi": {
+        "title": "Wi-Fi for your Dials",
+        "description": "Your ESPHome secrets.yaml has no Wi-Fi details yet. Enter the network your Dials should join and Dial Builder will save it there as wifi_ssid and wifi_password.",
+        "data": {
+          "ssid": "Wi-Fi name",
+          "password": "Wi-Fi password"
         }
       }
     },
     "error": {
       "folder_not_writable": "The folder does not exist or Home Assistant cannot write to it.",
       "invalid_secret_name": "Secret names may only contain letters, digits and _.",
-      "secrets_unreadable": "Your ESPHome secrets.yaml could not be read.",
-      "missing_wifi_secrets": "Your ESPHome secrets.yaml has no entries with these Wi-Fi secret names. Add them in ESPHome Builder under Secrets first."
+      "secrets_unreadable": "Your ESPHome secrets.yaml could not be read."
     },
     "abort": {
       "single_instance_allowed": "Dial Builder is already set up. Add more Dials with Add Dial."

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 import secrets
@@ -19,7 +20,6 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
     ColorRGBSelector,
@@ -36,6 +36,8 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -54,6 +56,8 @@ from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
 
+WIFI_SECRETS = {"wifi_ssid": "wifi_ssid", "wifi_password": "wifi_password"}
+
 
 def slug(text: str) -> str:
     ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -70,17 +74,29 @@ def _read_secrets(folder: Path) -> tuple[str, dict | None]:
     return text, existing if isinstance(existing, dict) else None
 
 
-def check_folder(esphome_dir: str, wifi: dict[str, str]) -> tuple[str, str] | None:
+def _add_secrets(folder: Path, text: str, entries: dict[str, str]) -> None:
+    newline = "" if not text or text.endswith("\n") else "\n"
+    lines = "".join(f"{key}: {json.dumps(value)}\n" for key, value in entries.items())
+    (folder / "secrets.yaml").write_text(f"{text}{newline}{lines}")
+
+
+def check_folder(esphome_dir: str) -> tuple[str, str] | bool:
+    """Return an error, or whether secrets.yaml already has the Wi-Fi entries."""
     folder = Path(esphome_dir)
     if not folder.is_dir() or not os.access(folder, os.W_OK):
         return CONF_ESPHOME_DIR, "folder_not_writable"
-    if not all(SECRET_RE.match(n) for n in wifi.values()):
-        return "base", "invalid_secret_name"
     _, existing = _read_secrets(folder)
     if existing is None:
         return "base", "secrets_unreadable"
-    if wifi["wifi_ssid"] not in existing or wifi["wifi_password"] not in existing:
-        return "base", "missing_wifi_secrets"
+    return all(name in existing for name in WIFI_SECRETS.values())
+
+
+def save_wifi(esphome_dir: str, ssid: str, password: str) -> str | None:
+    folder = Path(esphome_dir)
+    text, existing = _read_secrets(folder)
+    if existing is None:
+        return "secrets_unreadable"
+    _add_secrets(folder, text, {WIFI_SECRETS["wifi_ssid"]: ssid, WIFI_SECRETS["wifi_password"]: password})
     return None
 
 
@@ -96,9 +112,7 @@ def prepare_dial(esphome_dir: str, name: str, api_key: str) -> str | None:
     if existing is None:
         return "secrets_unreadable"
     if api_key not in existing:
-        key = base64.b64encode(secrets.token_bytes(32)).decode()
-        newline = "" if not text or text.endswith("\n") else "\n"
-        (folder / "secrets.yaml").write_text(f'{text}{newline}{api_key}: "{key}"\n')
+        _add_secrets(folder, text, {api_key: base64.b64encode(secrets.token_bytes(32)).decode()})
     return None
 
 
@@ -120,34 +134,50 @@ async def async_create_dial_data(
 class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 2
 
+    esphome_dir: str
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if error := await self.hass.async_add_executor_job(
-                check_folder, user_input[CONF_ESPHOME_DIR], user_input[CONF_SECRETS]
-            ):
-                errors[error[0]] = error[1]
+            self.esphome_dir = user_input[CONF_ESPHOME_DIR]
+            result = await self.hass.async_add_executor_job(check_folder, self.esphome_dir)
+            if isinstance(result, tuple):
+                errors[result[0]] = result[1]
+            elif result:
+                return self._create()
             else:
-                return self.async_create_entry(
-                    title="Dial Builder", data=user_input, options={CONF_SHOW_IN_SIDEBAR: True}
-                )
+                return await self.async_step_wifi()
 
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_ESPHOME_DIR, default=self.hass.config.path("esphome")): str,
-                vol.Required(CONF_SECRETS): section(
-                    vol.Schema(
-                        {
-                            vol.Required("wifi_ssid", default="wifi_ssid"): str,
-                            vol.Required("wifi_password", default="wifi_password"): str,
-                        }
-                    ),
-                    {"collapsed": True},
-                ),
-            }
-        )
+        schema = vol.Schema({vol.Required(CONF_ESPHOME_DIR, default=self.hass.config.path("esphome")): str})
         return self.async_show_form(
             step_id="user", data_schema=self.add_suggested_values_to_schema(schema, user_input), errors=errors
+        )
+
+    async def async_step_wifi(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if error := await self.hass.async_add_executor_job(
+                save_wifi, self.esphome_dir, user_input["ssid"], user_input["password"]
+            ):
+                errors["base"] = error
+            else:
+                return self._create()
+        return self.async_show_form(
+            step_id="wifi",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("ssid"): TextSelector(),
+                    vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                }
+            ),
+            errors=errors,
+        )
+
+    def _create(self) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title="Dial Builder",
+            data={CONF_ESPHOME_DIR: self.esphome_dir, CONF_SECRETS: dict(WIFI_SECRETS)},
+            options={CONF_SHOW_IN_SIDEBAR: True},
         )
 
     @staticmethod
