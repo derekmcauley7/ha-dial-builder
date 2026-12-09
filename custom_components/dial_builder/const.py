@@ -2,7 +2,7 @@ DOMAIN = "dial_builder"
 SUBENTRY_DIAL = "dial"
 
 CONF_APPS = "apps"
-CONF_UPPERCASE = "uppercase"
+CONF_NAMES_IN_CAPITALS = "names_in_capitals"
 CONF_VOICE = "voice"
 CONF_SECRETS = "secrets"
 CONF_ESPHOME_DIR = "esphome_dir"

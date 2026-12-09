@@ -242,7 +242,7 @@ class Spec:
         return next((a for a in self.apps if a.type == "media"), None)
 
 
-def _app(raw: dict, i: int, uppercase: bool) -> App:
+def _app(raw: dict, i: int, capitals: bool) -> App:
     where = f"apps[{i}]"
     t = raw.get("type")
     if t not in APP_TYPES:
@@ -259,7 +259,7 @@ def _app(raw: dict, i: int, uppercase: bool) -> App:
         key=key,
         type=t,
         entity=entity,
-        label=label.upper() if uppercase else label,
+        label=label.upper() if capitals else label,
         colour=_colour(raw.get("colour", meta["colour"]), where),
         icon=raw.get("icon", meta["icon"]),
         on_mode=raw.get("on_mode", "heat"),
@@ -277,8 +277,8 @@ def parse(raw: dict) -> Spec:
     name = raw.get("name", "")
     if not NAME_RE.match(name):
         raise SpecError(f"name '{name}' must be lowercase letters, digits or - (max 31)")
-    uppercase = bool(raw.get("uppercase", True))
-    apps = [_app(a, i, uppercase) for i, a in enumerate(raw.get("apps", []))]
+    capitals = bool(raw.get("names_in_capitals", True))
+    apps = [_app(a, i, capitals) for i, a in enumerate(raw.get("apps", []))]
     if not 1 <= len(apps) <= MAX_APPS:
         raise SpecError(f"A Dial needs 1 to {MAX_APPS} apps, got {len(apps)}")
     keys = [a.key for a in apps]

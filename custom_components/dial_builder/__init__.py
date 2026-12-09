@@ -18,9 +18,9 @@ from .const import (
     CONF_APPS,
     CONF_ESPHOME_DIR,
     CONF_HA_URL,
+    CONF_NAMES_IN_CAPITALS,
     CONF_SECRETS,
     CONF_SHOW_IN_SIDEBAR,
-    CONF_UPPERCASE,
     CONF_VOICE,
     DOMAIN,
     SERVICE_GENERATE,
@@ -62,7 +62,7 @@ def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **ch
         CONF_SECRETS: {**entry.data[CONF_SECRETS], "api_key": data["api_key"]},
         CONF_APPS: data.get(CONF_APPS, []),
         CONF_VOICE: data.get(CONF_VOICE),
-        CONF_UPPERCASE: entry.options.get(CONF_UPPERCASE, True),
+        CONF_NAMES_IN_CAPITALS: entry.options.get(CONF_NAMES_IN_CAPITALS, True),
         CONF_HA_URL: local_url(hass),
     }
 

@@ -41,9 +41,9 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_APPS,
     CONF_ESPHOME_DIR,
+    CONF_NAMES_IN_CAPITALS,
     CONF_SECRETS,
     CONF_SHOW_IN_SIDEBAR,
-    CONF_UPPERCASE,
     CONF_VOICE,
     DOMAIN,
     SUBENTRY_DIAL,
@@ -164,7 +164,7 @@ class DialBuilderOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         options = self.config_entry.options
         if user_input is not None:
-            if options.get(CONF_UPPERCASE, True) and not user_input[CONF_UPPERCASE]:
+            if options.get(CONF_NAMES_IN_CAPITALS, True) and not user_input[CONF_NAMES_IN_CAPITALS]:
                 self._plain_labels()
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
@@ -174,7 +174,9 @@ class DialBuilderOptionsFlow(OptionsFlow):
                     vol.Required(
                         CONF_SHOW_IN_SIDEBAR, default=options.get(CONF_SHOW_IN_SIDEBAR, True)
                     ): BooleanSelector(),
-                    vol.Required(CONF_UPPERCASE, default=options.get(CONF_UPPERCASE, True)): BooleanSelector(),
+                    vol.Required(
+                        CONF_NAMES_IN_CAPITALS, default=options.get(CONF_NAMES_IN_CAPITALS, True)
+                    ): BooleanSelector(),
                 }
             ),
         )

@@ -80,9 +80,11 @@ def test_defaults():
     assert spec.friendly_name == "Dial"
 
 
-def test_uppercase_can_be_turned_off():
+def test_names_in_capitals_can_be_turned_off():
     assert parse({"name": "dial", "apps": [_app(label="Kitchen")]}).apps[0].label == "KITCHEN"
-    assert parse({"name": "dial", "uppercase": False, "apps": [_app(label="Kitchen")]}).apps[0].label == "Kitchen"
+    assert (
+        parse({"name": "dial", "names_in_capitals": False, "apps": [_app(label="Kitchen")]}).apps[0].label == "Kitchen"
+    )
 
 
 def test_generate_is_idempotent(kitchen):

@@ -53,7 +53,7 @@ async def test_sidebar_option(hass, entry, no_sidebar_panel):
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"show_in_sidebar": False, "uppercase": True}
+        result["flow_id"], {"show_in_sidebar": False, "names_in_capitals": True}
     )
     await hass.async_block_till_done()
 
@@ -62,7 +62,7 @@ async def test_sidebar_option(hass, entry, no_sidebar_panel):
     assert no_sidebar_panel.call_args.kwargs["frontend_url_path"] == "dial-builder"
 
 
-async def test_uppercase_option(hass, entry, dial, esphome_dir):
+async def test_names_in_capitals_option(hass, entry, dial, esphome_dir):
     hass.states.async_set("light.table", "on", {"friendly_name": "Table lights"})
     apps = [
         {"key": "table", "type": "light", "entity": "light.table", "label": "TABLE LIGHTS"},
@@ -74,7 +74,9 @@ async def test_uppercase_option(hass, entry, dial, esphome_dir):
     assert 'label: "TABLE LIGHTS"' in (esphome_dir / "kitchen-dial.yaml").read_text()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], {"show_in_sidebar": True, "uppercase": False})
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"show_in_sidebar": True, "names_in_capitals": False}
+    )
     await hass.async_block_till_done()
 
     labels = [a["label"] for a in entry.subentries[dial.subentry_id].data["apps"]]

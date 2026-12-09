@@ -17,7 +17,15 @@ from homeassistant.core import HomeAssistant, callback
 
 from . import async_generate_dial, dials, spec_for
 from .config_flow import async_create_dial_data
-from .const import CONF_APPS, CONF_ESPHOME_DIR, CONF_SHOW_IN_SIDEBAR, CONF_UPPERCASE, CONF_VOICE, DOMAIN, SUBENTRY_DIAL
+from .const import (
+    CONF_APPS,
+    CONF_ESPHOME_DIR,
+    CONF_NAMES_IN_CAPITALS,
+    CONF_SHOW_IN_SIDEBAR,
+    CONF_VOICE,
+    DOMAIN,
+    SUBENTRY_DIAL,
+)
 from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists
 from .generator import APP_TYPES, DOMAIN_TYPES, MAX_APPS, MAX_FRAMES, SpecError, menu_layout, parse
 from .generator.generate import MARKER
@@ -109,7 +117,7 @@ def _meta(hub: ConfigEntry | None) -> dict[str, Any]:
         "max_frames": MAX_FRAMES,
         "layouts": layouts,
         "voice_colour": DEFAULT_VOICE_COLOUR,
-        "uppercase": hub.options.get(CONF_UPPERCASE, True) if hub else True,
+        "names_in_capitals": hub.options.get(CONF_NAMES_IN_CAPITALS, True) if hub else True,
     }
 
 
