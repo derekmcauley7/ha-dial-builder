@@ -23,6 +23,7 @@ script:
     parameters:
       step: int
     then:
+      - lambda: 'id(${key}_state).publish_state(step > 0 ? "on" : "off");'
       - homeassistant.action:
           action: !lambda 'return std::string(step > 0 ? "homeassistant.turn_on" : "homeassistant.turn_off");'
           data:
@@ -30,6 +31,8 @@ script:
 
   - id: ${key}_tap
     then:
+      # Show the expected result now; Home Assistant's state corrects it if needed.
+      - lambda: 'id(${key}_state).publish_state(id(${key}_state).state == "on" ? "off" : "on");'
       - homeassistant.action:
           action: homeassistant.toggle
           data:

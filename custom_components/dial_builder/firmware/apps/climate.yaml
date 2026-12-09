@@ -62,11 +62,12 @@ script:
 
   - id: ${key}_tap
     then:
+      - lambda: 'id(${key}_mode).publish_state(id(${key}_mode).state == "off" ? "${on_mode}" : "off");'
       - homeassistant.action:
           action: climate.set_hvac_mode
           data:
             entity_id: ${entity}
-            hvac_mode: !lambda 'return id(${key}_mode).state == "off" ? "${on_mode}" : "off";'
+            hvac_mode: !lambda 'return id(${key}_mode).state;'
 
   - id: ${key}_send
     mode: restart

@@ -11,6 +11,9 @@ globals:
   - id: ${key}_pct
     type: int
     initial_value: '0'
+  - id: ${key}_last
+    type: int
+    initial_value: '100'
 
 sensor:
   - platform: homeassistant
@@ -42,6 +45,10 @@ script:
 
   - id: ${key}_tap
     then:
+      - lambda: |-
+          if (id(${key}_pct) > 0) id(${key}_pct) = 0;
+          else id(${key}_pct) = id(${key}_last);
+      - script.execute: ${key}_refresh
       - homeassistant.action:
           action: ${toggle_action}
           data:
@@ -68,7 +75,10 @@ script:
             - lambda: |-
                 float v = id(${key}_level).state;
                 auto s = id(${key}_state).state;
-                id(${key}_pct) = (s == "off" || s == "closed" || std::isnan(v)) ? 0 : lroundf(v);
+                if (s == "off" || s == "closed") id(${key}_pct) = 0;
+                else if (!std::isnan(v)) id(${key}_pct) = lroundf(v);
+                else if (id(${key}_pct) == 0 && (s == "on" || s == "open")) id(${key}_pct) = id(${key}_last);
+                if (id(${key}_pct) > 0) id(${key}_last) = id(${key}_pct);
             - script.execute: ${key}_refresh
 
   - id: ${key}_refresh

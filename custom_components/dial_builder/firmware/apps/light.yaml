@@ -11,6 +11,9 @@ globals:
   - id: ${key}_pct
     type: int
     initial_value: '0'
+  - id: ${key}_last
+    type: int
+    initial_value: '100'
 
 sensor:
   - platform: homeassistant
@@ -42,6 +45,11 @@ script:
 
   - id: ${key}_tap
     then:
+      # Show the expected result now; Home Assistant's state corrects it if needed.
+      - lambda: |-
+          if (id(${key}_pct) > 0) id(${key}_pct) = 0;
+          else id(${key}_pct) = id(${key}_last);
+      - script.execute: ${key}_refresh
       - homeassistant.action:
           action: light.toggle
           data:
@@ -76,7 +84,10 @@ script:
           then:
             - lambda: |-
                 float b = id(${key}_brightness).state;
-                id(${key}_pct) = id(${key}_state).state == "on" && !std::isnan(b) ? lroundf(b / 2.55f) : 0;
+                if (id(${key}_state).state != "on") id(${key}_pct) = 0;
+                else if (!std::isnan(b)) id(${key}_pct) = lroundf(b / 2.55f);
+                else if (id(${key}_pct) == 0) id(${key}_pct) = id(${key}_last);
+                if (id(${key}_pct) > 0) id(${key}_last) = id(${key}_pct);
             - script.execute: ${key}_refresh
 
   - id: ${key}_refresh
