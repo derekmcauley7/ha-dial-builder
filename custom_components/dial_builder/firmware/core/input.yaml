@@ -91,6 +91,23 @@ binary_sensor:
           id(wake).execute();
           if (!woke) id(go_home).execute();
 
+number:
+  # The touch chip's threshold (register 0x80): lower picks up lighter taps. 0 keeps the chip's own value.
+  - platform: template
+    id: touch_threshold
+    name: Touch threshold
+    icon: mdi:gesture-tap
+    entity_category: config
+    min_value: 0
+    max_value: 255
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+    on_value:
+      - lambda: 'if (x > 0 && !id(touch).is_failed()) id(touch).write_byte(0x80, (uint8_t) x);'
+
 sensor:
   - platform: rotary_encoder
     id: encoder
@@ -126,7 +143,14 @@ script:
                       id(touch).enable_loop();
             - lambda: |-
                 // Keep the controller scanning; its automatic low-power mode can stop it reporting touches.
-                if (!id(touch).is_failed()) id(touch).write_byte(0x86, 0x00);
+                if (id(touch).is_failed()) return;
+                id(touch).write_byte(0x86, 0x00);
+                uint8_t threshold;
+                if (id(touch_threshold).state > 0) {
+                  id(touch).write_byte(0x80, (uint8_t) id(touch_threshold).state);
+                } else if (id(touch).read_byte(0x80, &threshold)) {
+                  id(touch_threshold).publish_state(threshold);
+                }
 
   - id: go_home
     then:
