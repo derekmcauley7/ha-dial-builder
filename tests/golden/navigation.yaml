@@ -60,32 +60,52 @@ script:
                 value: 'false'
             - light.turn_on:
                 id: backlight
-                brightness: 80%
-      - script.execute: screen_timer
+                brightness: !lambda 'return id(screen_brightness).state / 100.0;'
+      - if:
+          condition:
+            lambda: 'return id(dim_after).state > 0;'
+          then:
+            - script.execute: screen_timer
+          else:
+            - script.stop: screen_timer
 
   - id: screen_timer
     mode: restart
     then:
-      - delay: 60s
+      - delay: !lambda 'return id(dim_after).state * 1000;'
       - globals.set:
           id: asleep
           value: 'true'
-      - light.turn_on:
-          id: backlight
-          brightness: 10%
+      - script.execute: show_brightness
+
+  - id: show_brightness
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(asleep) || id(idle_brightness).state > 0;'
+          then:
+            - light.turn_on:
+                id: backlight
+                brightness: !lambda 'return (id(asleep) ? id(idle_brightness).state : id(screen_brightness).state) / 100.0;'
+          else:
+            - light.turn_off: backlight
 
   - id: idle_timer
     mode: restart
     then:
-      - delay: 10s
       - if:
           condition:
-            lambda: 'return id(music_state).state == "playing" && !(id(app) == 2 && id(music_sub) == 0);'
+            lambda: 'return id(now_playing_after).state > 0;'
           then:
-            - globals.set:
-                id: app
-                value: '2'
-            - script.execute: { id: music_open, sub: 0 }
+            - delay: !lambda 'return id(now_playing_after).state * 1000;'
+            - if:
+                condition:
+                  lambda: 'return id(music_state).state == "playing" && !(id(app) == 2 && id(music_sub) == 0);'
+                then:
+                  - globals.set:
+                      id: app
+                      value: '2'
+                  - script.execute: { id: music_open, sub: 0 }
 
   - id: menu_turn
     parameters:
@@ -105,6 +125,67 @@ script:
             lv_obj_set_style_opa(icons[i], on ? LV_OPA_COVER : LV_OPA_50, LV_PART_MAIN);
           }
           lv_label_set_text(id(menu_lbl), names[id(menu_sel)]);
+
+number:
+  - platform: template
+    id: screen_brightness
+    name: Screen brightness
+    icon: mdi:brightness-6
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 5
+    optimistic: true
+    initial_value: 80
+    on_value:
+      - script.execute: show_brightness
+  - platform: template
+    id: idle_brightness
+    name: Idle brightness
+    icon: mdi:brightness-4
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 5
+    optimistic: true
+    initial_value: 10
+    on_value:
+      - script.execute: show_brightness
+  - platform: template
+    id: dim_after
+    name: Dim screen after
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 3600
+    step: 5
+    mode: box
+    optimistic: true
+    initial_value: 60
+    on_value:
+      - script.execute: wake
+  - platform: template
+    id: now_playing_after
+    name: Show music after
+    icon: mdi:music-clock-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 3600
+    step: 5
+    mode: box
+    optimistic: true
+    initial_value: 10
+
+button:
+  - platform: template
+    name: Wake screen
+    icon: mdi:monitor-shimmer
+    on_press:
+      - script.execute: wake
 
 lvgl:
   pages:

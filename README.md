@@ -25,7 +25,7 @@ Design an [M5Stack Dial v1.1](https://openelab.io/products/m5stack-dial-v1-1?sca
 
 - **Voice screen** — an animation while your Assist satellite listens, thinks and speaks. Upload your own GIF or use the built-in one.
 - Up to 6 entities on the menu ring; swipe right or press the front button to go home
-- **Screen settings** — brightness, and dim or switch off the screen after a set idle time. The first touch only wakes it.
+- **Screen settings** — brightness, and dim or switch off the screen after a set idle time. The first touch only wakes it. Each Dial also gets Home Assistant entities for these, plus a **Wake screen** button, so automations can change them.
 - **Duplicate a Dial** to start a second one from an existing setup
 - Everything runs locally
 

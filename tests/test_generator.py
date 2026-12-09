@@ -1,5 +1,6 @@
 import copy
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -201,20 +202,28 @@ def test_hold_routes_only_to_locks(tmp_path):
     assert "a_hold" not in nav
 
 
-def test_screen_defaults_and_limits(kitchen):
+def _initial_values(nav: str) -> dict[str, int]:
+    block = nav.split("\nnumber:\n")[1].split("\nbutton:\n")[0]
+    return {k: int(v) for k, v in re.findall(r"id: (\w+)\n(?:    .*\n)*?    initial_value: (\d+)", block)}
+
+
+def test_screen_settings_become_entities(kitchen):
     kitchen.pop("screen")
     nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
-    assert "brightness: 100%" in nav and "screen_timer" not in nav
-    kitchen["screen"] = {"brightness": 60, "idle_after": 30}
+    assert _initial_values(nav) == {
+        "screen_brightness": 100,
+        "idle_brightness": 0,
+        "dim_after": 0,
+        "now_playing_after": 10,
+    }
+    assert "name: Wake screen" in nav
+    kitchen["screen"] = {"brightness": 60, "idle_after": 30, "now_playing_after": 0}
+    kitchen["apps"] = [a for a in kitchen["apps"] if a["type"] != "media"]
     nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
-    assert "delay: 30s" in nav and "light.turn_off: backlight" in nav
-    assert "delay: 10s" in nav and "_open" in nav.split("id: idle_timer")[1].split("id: menu_turn")[0]
-    kitchen["screen"] = {"now_playing_after": 25}
-    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
-    assert "delay: 25s" in nav
-    kitchen["screen"] = {"now_playing_after": 0}
-    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
-    assert "_open" not in nav.split("id: idle_timer")[1].split("id: menu_turn")[0]
+    assert _initial_values(nav) == {"screen_brightness": 60, "idle_brightness": 0, "dim_after": 30}
+
+
+def test_screen_limits(kitchen):
     for bad in (
         {"brightness": 5},
         {"idle_after": -1},

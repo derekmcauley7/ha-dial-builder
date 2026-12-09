@@ -755,6 +755,10 @@ class DialBuilderPanel extends LitElement {
               screen, so nothing gets pressed by accident.
             </p>`
         : nothing}
+      <p class="hint">
+        These settings are also entities on the Dial's device page in Home Assistant, with a Wake screen button, so
+        automations can change them. After a restart the Dial goes back to the values set here.
+      </p>
     </div>`;
   }
 

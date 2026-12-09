@@ -58,7 +58,7 @@ async def test_save_writes_config(hass, hass_ws_client, entry, dial, esphome_dir
     assert "TABLE LIGHTS" in (esphome_dir / "kitchen-dial.yaml").read_text()
     assert entry.subentries[dial.subentry_id].data["screen"] == screen
     await hass.async_block_till_done()
-    assert "delay: 45s" in (esphome_dir / "dial_builder" / "kitchen-dial" / "navigation.yaml").read_text()
+    assert "initial_value: 45" in (esphome_dir / "dial_builder" / "kitchen-dial" / "navigation.yaml").read_text()
 
     await client.send_json_auto_id(
         {

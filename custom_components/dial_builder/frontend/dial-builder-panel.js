@@ -501,6 +501,10 @@ var z=globalThis,j=z.ShadowRoot&&(z.ShadyCSS===void 0||z.ShadyCSS.nativeShadow)&
               Turning the dial, pressing the button or touching the screen wakes it. That first touch only wakes the
               screen, so nothing gets pressed by accident.
             </p>`:l}
+      <p class="hint">
+        These settings are also entities on the Dial's device page in Home Assistant, with a Wake screen button, so
+        automations can change them. After a restart the Dial goes back to the values set here.
+      </p>
     </div>`}renderVoice(){let t=this.voice,i=this.errors.voice||{};return o`<div class="card">
       <h2>Voice screen</h2>
       <label class="check">

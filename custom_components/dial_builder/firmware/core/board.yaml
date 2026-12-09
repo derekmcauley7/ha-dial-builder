@@ -57,6 +57,7 @@ light:
   - platform: monochromatic
     id: backlight
     name: Backlight
+    internal: true
     output: backlight_pwm
     restore_mode: ALWAYS_ON
     default_transition_length: 0s
