@@ -29,6 +29,16 @@ const INSTALL_ERRORS: Record<string, string> = {
     "The Dial didn't take the update. Check it's on and connected to Wi-Fi. A new Dial needs its first install over USB from ESPHome Builder.",
 };
 const MAX_LOG = 400;
+const NOW_PLAYING_CHOICES: [number, string][] = [
+  [0, "Never"],
+  [5, "5 seconds"],
+  [10, "10 seconds"],
+  [20, "20 seconds"],
+  [30, "30 seconds"],
+  [60, "1 minute"],
+  [120, "2 minutes"],
+  [300, "5 minutes"],
+];
 const IDLE_CHOICES: [number, string][] = [
   [0, "Never"],
   [15, "15 seconds"],
@@ -722,19 +732,22 @@ class DialBuilderPanel extends LitElement {
         />
       </label>
     `;
+    const choose = (label: string, key: "idle_after" | "now_playing_after", choices: [number, string][]) => html`
+      <label>
+        ${label}
+        <select @change=${(e: Event) => this.updateScreen({ [key]: Number((e.target as HTMLSelectElement).value) })}>
+          ${choices.map(([value, text]) => html`<option value=${value} ?selected=${value === screen[key]}>${text}</option>`)}
+        </select>
+      </label>
+    `;
     return html`<div class="card">
       <h2>Screen</h2>
       ${slider("Brightness", "brightness", 10, 100)}
-      <label>
-        When idle, dim after
-        <select
-          @change=${(e: Event) => this.updateScreen({ idle_after: Number((e.target as HTMLSelectElement).value) })}
-        >
-          ${IDLE_CHOICES.map(
-            ([value, text]) => html`<option value=${value} ?selected=${value === screen.idle_after}>${text}</option>`,
-          )}
-        </select>
-      </label>
+      ${this.apps.some((a) => a.type === "media")
+        ? html`${choose("While music plays, show it again after", "now_playing_after", NOW_PLAYING_CHOICES)}
+            <p class="hint">How long the Dial waits after you last touch it before going back to the playing track.</p>`
+        : nothing}
+      ${choose("When idle, dim after", "idle_after", IDLE_CHOICES)}
       ${screen.idle_after
         ? html`${slider("Idle brightness", "idle_brightness", 0, screen.brightness)}
             <p class="hint">

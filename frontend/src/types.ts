@@ -67,6 +67,7 @@ export interface Screen {
   brightness: number;
   idle_after: number;
   idle_brightness: number;
+  now_playing_after: number;
 }
 
 export interface Layout {

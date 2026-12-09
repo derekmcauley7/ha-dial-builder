@@ -235,6 +235,7 @@ class Screen:
     brightness: int = 100
     idle_after: int = 0
     idle_brightness: int = 0
+    now_playing_after: int = 10
 
 
 def _screen(raw: dict) -> Screen:
@@ -242,6 +243,7 @@ def _screen(raw: dict) -> Screen:
         brightness=int(raw.get("brightness", 100)),
         idle_after=int(raw.get("idle_after", 0)),
         idle_brightness=int(raw.get("idle_brightness", 0)),
+        now_playing_after=int(raw.get("now_playing_after", 10)),
     )
     if not 10 <= screen.brightness <= 100:
         raise SpecError("screen: brightness must be between 10 and 100")
@@ -249,6 +251,8 @@ def _screen(raw: dict) -> Screen:
         raise SpecError("screen: idle_after must be between 0 and 3600 seconds")
     if not 0 <= screen.idle_brightness <= screen.brightness:
         raise SpecError("screen: idle_brightness must be between 0 and brightness")
+    if not 0 <= screen.now_playing_after <= 3600:
+        raise SpecError("screen: now_playing_after must be between 0 and 3600 seconds")
     return screen
 
 

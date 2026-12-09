@@ -169,6 +169,7 @@ async def ws_icons(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
             vol.Required("brightness"): int,
             vol.Required("idle_after"): int,
             vol.Required("idle_brightness"): int,
+            vol.Optional("now_playing_after", default=10): int,
         },
     }
 )

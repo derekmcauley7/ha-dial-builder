@@ -87,8 +87,8 @@ script:
   - id: idle_timer
     mode: restart
     then:
-      - delay: 10s
-{% if media %}
+      - delay: {{ screen.now_playing_after or 10 }}s
+{% if media and screen.now_playing_after %}
       - if:
           condition:
             lambda: 'return id({{ media.key }}_state).state == "playing" && !(id(app) == {{ media_index }} && id({{ media.key }}_sub) == 0);'

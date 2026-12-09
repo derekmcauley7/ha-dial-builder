@@ -208,7 +208,19 @@ def test_screen_defaults_and_limits(kitchen):
     kitchen["screen"] = {"brightness": 60, "idle_after": 30}
     nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
     assert "delay: 30s" in nav and "light.turn_off: backlight" in nav
-    for bad in ({"brightness": 5}, {"idle_after": -1}, {"brightness": 50, "idle_brightness": 60}):
+    assert "delay: 10s" in nav and "_open" in nav.split("id: idle_timer")[1].split("id: menu_turn")[0]
+    kitchen["screen"] = {"now_playing_after": 25}
+    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
+    assert "delay: 25s" in nav
+    kitchen["screen"] = {"now_playing_after": 0}
+    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
+    assert "_open" not in nav.split("id: idle_timer")[1].split("id: menu_turn")[0]
+    for bad in (
+        {"brightness": 5},
+        {"idle_after": -1},
+        {"brightness": 50, "idle_brightness": 60},
+        {"now_playing_after": -5},
+    ):
         kitchen["screen"] = bad
         with pytest.raises(SpecError):
             parse(kitchen)

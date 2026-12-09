@@ -23,7 +23,7 @@ async def test_list(hass, hass_ws_client, entry, dial):
             "name": "kitchen-dial",
             "apps": [],
             "voice": None,
-            "screen": {"brightness": 100, "idle_after": 0, "idle_brightness": 0},
+            "screen": {"brightness": 100, "idle_after": 0, "idle_brightness": 0, "now_playing_after": 10},
         }
     ]
     assert result["meta"]["layouts"]["4"] == {
@@ -50,7 +50,7 @@ async def test_save_writes_config(hass, hass_ws_client, entry, dial, esphome_dir
     assert entry.subentries[dial.subentry_id].data["apps"][0]["colour"] == "0xE8642C"
     assert (esphome_dir / "kitchen-dial.yaml").exists()
 
-    screen = {"brightness": 70, "idle_after": 45, "idle_brightness": 0}
+    screen = {"brightness": 70, "idle_after": 45, "idle_brightness": 0, "now_playing_after": 10}
     await client.send_json_auto_id(
         {"type": "dial_builder/save", "dial_id": dial.subentry_id, "apps": result["apps"], "screen": screen}
     )
