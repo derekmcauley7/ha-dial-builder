@@ -23,6 +23,7 @@ async def test_list(hass, hass_ws_client, entry, dial):
             "name": "kitchen-dial",
             "apps": [],
             "voice": None,
+            "screen": {"brightness": 100, "idle_after": 0, "idle_brightness": 0},
         }
     ]
     assert result["meta"]["layouts"]["4"] == {
@@ -49,11 +50,25 @@ async def test_save_writes_config(hass, hass_ws_client, entry, dial, esphome_dir
     assert entry.subentries[dial.subentry_id].data["apps"][0]["colour"] == "0xE8642C"
     assert (esphome_dir / "kitchen-dial.yaml").exists()
 
+    screen = {"brightness": 70, "idle_after": 45, "idle_brightness": 0}
     await client.send_json_auto_id(
-        {"type": "dial_builder/save", "dial_id": dial.subentry_id, "apps": result["apps"], "voice": None}
+        {"type": "dial_builder/save", "dial_id": dial.subentry_id, "apps": result["apps"], "screen": screen}
     )
     assert (await client.receive_json())["result"]["apps"][0]["key"] == "table_lights"
     assert "TABLE LIGHTS" in (esphome_dir / "kitchen-dial.yaml").read_text()
+    assert entry.subentries[dial.subentry_id].data["screen"] == screen
+    await hass.async_block_till_done()
+    assert "delay: 45s" in (esphome_dir / "dial_builder" / "kitchen-dial" / "navigation.yaml").read_text()
+
+    await client.send_json_auto_id(
+        {
+            "type": "dial_builder/save",
+            "dial_id": dial.subentry_id,
+            "apps": result["apps"],
+            "screen": {**screen, "idle_brightness": 90},
+        }
+    )
+    assert "idle_brightness" in (await client.receive_json())["result"]["errors"]["base"]
 
 
 async def test_save_reports_field_errors(hass, hass_ws_client, entry, dial):
@@ -83,6 +98,23 @@ async def test_create(hass, hass_ws_client, entry, esphome_dir):
     result = (await client.receive_json())["result"]
     assert entry.subentries[result["dial_id"]].data["name"] == "office-dial"
     assert "office_dial_api_key" in (esphome_dir / "secrets.yaml").read_text()
+
+
+async def test_duplicate(hass, hass_ws_client, entry, dial, esphome_dir):
+    apps = [{"key": "lamp", "type": "light", "entity": "light.lamp", "label": "Lamp", "icon": "mdi:lamp"}]
+    screen = {"brightness": 50, "idle_after": 30, "idle_brightness": 5}
+    hass.config_entries.async_update_subentry(entry, dial, data={**dial.data, "apps": apps, "screen": screen})
+    (esphome_dir / "dial_builder" / "kitchen-dial").mkdir(parents=True, exist_ok=True)
+    (esphome_dir / "dial_builder" / "kitchen-dial" / "animation.gif").write_bytes(b"GIF89a")
+    client = await _client(hass, hass_ws_client, entry)
+    await client.send_json_auto_id(
+        {"type": "dial_builder/create", "friendly_name": "Office Dial", "copy_from": dial.subentry_id}
+    )
+    result = await client.receive_json()
+    copy = entry.subentries[result["result"]["dial_id"]].data
+    assert (copy["name"], copy["apps"], copy["screen"]) == ("office-dial", apps, screen)
+    assert copy["api_key"] == "office_dial_api_key"
+    assert (esphome_dir / "dial_builder" / "office-dial" / "animation.gif").read_bytes() == b"GIF89a"
 
 
 async def test_save_rejects_unsupported_entity(hass, hass_ws_client, entry, dial):

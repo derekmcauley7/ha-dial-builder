@@ -26,6 +26,13 @@ globals:
   - id: touch_ms
     type: uint32_t
     initial_value: '0'
+  # Starts true so the boot wake applies the Dial's brightness.
+  - id: asleep
+    type: bool
+    initial_value: 'true'
+  - id: woke_touch
+    type: bool
+    initial_value: 'false'
 
 touchscreen:
   - platform: ft5x06
@@ -33,7 +40,10 @@ touchscreen:
     i2c_id: internal_i2c
     address: 0x38
     on_touch:
-      - lambda: 'id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false; id(touch_ms) = millis();'
+      - lambda: |-
+          id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false; id(touch_ms) = millis();
+          id(woke_touch) = id(asleep);
+          id(wake).execute();
     on_update:
       - lambda: |-
           if (touches.empty()) return;
@@ -44,7 +54,7 @@ touchscreen:
     on_release:
       - if:
           condition:
-            lambda: 'return !id(voice_on) && id(app) != 0;'
+            lambda: 'return !id(woke_touch) && !id(voice_on) && id(app) != 0;'
           then:
             - if:
                 condition:
@@ -74,7 +84,10 @@ binary_sensor:
         input: true
         pullup: true
     on_press:
-      - script.execute: go_home
+      - lambda: |-
+          bool woke = id(asleep);
+          id(wake).execute();
+          if (!woke) id(go_home).execute();
 
 sensor:
   - platform: rotary_encoder
@@ -86,9 +99,9 @@ sensor:
       number: GPIO41
       mode: INPUT_PULLUP
     on_clockwise:
-      - script.execute: { id: dial_turn, step: 1 }
+      - lambda: 'bool woke = id(asleep); id(wake).execute(); if (!woke) id(dial_turn).execute(1);'
     on_anticlockwise:
-      - script.execute: { id: dial_turn, step: -1 }
+      - lambda: 'bool woke = id(asleep); id(wake).execute(); if (!woke) id(dial_turn).execute(-1);'
 
 script:
   - id: touch_retry
@@ -127,7 +140,7 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return !id(touch_moved);'
+            lambda: 'return !id(touch_moved) && !id(woke_touch);'
           then:
             - lambda: |-
                 id(menu_sel) = idx;

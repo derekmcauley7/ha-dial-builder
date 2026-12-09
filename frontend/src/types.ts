@@ -60,6 +60,13 @@ export interface Dial {
   name: string;
   apps: StoredApp[];
   voice: StoredVoice | null;
+  screen: Screen;
+}
+
+export interface Screen {
+  brightness: number;
+  idle_after: number;
+  idle_brightness: number;
 }
 
 export interface Layout {

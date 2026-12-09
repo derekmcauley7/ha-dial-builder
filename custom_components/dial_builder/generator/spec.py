@@ -231,12 +231,35 @@ class Voice:
 
 
 @dataclass
+class Screen:
+    brightness: int = 100
+    idle_after: int = 0
+    idle_brightness: int = 0
+
+
+def _screen(raw: dict) -> Screen:
+    screen = Screen(
+        brightness=int(raw.get("brightness", 100)),
+        idle_after=int(raw.get("idle_after", 0)),
+        idle_brightness=int(raw.get("idle_brightness", 0)),
+    )
+    if not 10 <= screen.brightness <= 100:
+        raise SpecError("screen: brightness must be between 10 and 100")
+    if not 0 <= screen.idle_after <= 3600:
+        raise SpecError("screen: idle_after must be between 0 and 3600 seconds")
+    if not 0 <= screen.idle_brightness <= screen.brightness:
+        raise SpecError("screen: idle_brightness must be between 0 and brightness")
+    return screen
+
+
+@dataclass
 class Spec:
     name: str
     friendly_name: str
     esphome_dir: Path
     apps: list[App]
     voice: Voice | None = None
+    screen: Screen = field(default_factory=Screen)
     ha_url: str | None = None
     art_size: int = 160
     wifi_ssid_secret: str = "wifi_ssid"
@@ -312,6 +335,7 @@ def parse(raw: dict) -> Spec:
         esphome_dir=Path(raw.get("esphome_dir", "/config/esphome")),
         apps=apps,
         voice=voice,
+        screen=_screen(raw.get("screen") or {}),
         ha_url=(raw.get("ha_url") or "").rstrip("/") or None,
         art_size=int(raw.get("art_size", 160)),
         wifi_ssid_secret=secrets.get("wifi_ssid", "wifi_ssid"),

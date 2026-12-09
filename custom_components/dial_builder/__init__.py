@@ -19,6 +19,7 @@ from .const import (
     CONF_ESPHOME_DIR,
     CONF_HA_URL,
     CONF_NAMES_IN_CAPITALS,
+    CONF_SCREEN,
     CONF_SECRETS,
     CONF_SHOW_IN_SIDEBAR,
     CONF_VOICE,
@@ -63,6 +64,7 @@ def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **ch
         CONF_SECRETS: {**entry.data[CONF_SECRETS], "api_key": data["api_key"]},
         CONF_APPS: data.get(CONF_APPS, []),
         CONF_VOICE: data.get(CONF_VOICE),
+        CONF_SCREEN: data.get(CONF_SCREEN),
         CONF_NAMES_IN_CAPITALS: names_in_capitals(entry.options),
         CONF_HA_URL: local_url(hass),
     }

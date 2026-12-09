@@ -53,6 +53,37 @@ script:
 {% endfor %}
           }
 
+  - id: wake
+    then:
+      - if:
+          condition:
+            lambda: 'return id(asleep);'
+          then:
+            - globals.set:
+                id: asleep
+                value: 'false'
+            - light.turn_on:
+                id: backlight
+                brightness: {{ screen.brightness }}%
+{% if screen.idle_after %}
+      - script.execute: screen_timer
+
+  - id: screen_timer
+    mode: restart
+    then:
+      - delay: {{ screen.idle_after }}s
+      - globals.set:
+          id: asleep
+          value: 'true'
+{% if screen.idle_brightness %}
+      - light.turn_on:
+          id: backlight
+          brightness: {{ screen.idle_brightness }}%
+{% else %}
+      - light.turn_off: backlight
+{% endif %}
+{% endif %}
+
   - id: idle_timer
     mode: restart
     then:

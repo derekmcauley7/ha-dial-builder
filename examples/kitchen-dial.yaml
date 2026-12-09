@@ -34,3 +34,7 @@ apps:
     colour: "0xE8642C"
 voice:
   satellite: assist_satellite.home_assistant_voice_0a7b8e_assist_satellite
+screen:
+  brightness: 80
+  idle_after: 60
+  idle_brightness: 10

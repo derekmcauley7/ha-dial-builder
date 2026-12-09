@@ -16,6 +16,7 @@ esphome:
             delay(50);
     - priority: -100
       then:
+        - script.execute: wake
         - script.execute: go_home
         - script.execute: touch_retry
 

@@ -86,6 +86,7 @@ def render(spec: Spec) -> dict[str, str]:
             header=HEADER,
             apps=spec.apps,
             voice=spec.voice,
+            screen=spec.screen,
             media=media,
             media_index=spec.apps.index(media) + 1 if media else 0,
             icons=list(zip(spec.apps, points, strict=True)),

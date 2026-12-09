@@ -12,6 +12,7 @@ import type {
   InstallEvent,
   Meta,
   Playlist,
+  Screen,
   StoredApp,
   StoredVoice,
 } from "./types";
@@ -28,6 +29,15 @@ const INSTALL_ERRORS: Record<string, string> = {
     "The Dial didn't take the update. Check it's on and connected to Wi-Fi. A new Dial needs its first install over USB from ESPHome Builder.",
 };
 const MAX_LOG = 400;
+const IDLE_CHOICES: [number, string][] = [
+  [0, "Never"],
+  [15, "15 seconds"],
+  [30, "30 seconds"],
+  [60, "1 minute"],
+  [120, "2 minutes"],
+  [300, "5 minutes"],
+  [600, "10 minutes"],
+];
 
 const toHash = (colour: string) => "#" + colour.replace(/^0x/i, "").toLowerCase();
 
@@ -74,6 +84,7 @@ class DialBuilderPanel extends LitElement {
     picking: { state: true },
     deleting: { state: true },
     install: { state: true },
+    screen: { state: true },
     createForm: { state: true },
   };
 
@@ -94,6 +105,7 @@ class DialBuilderPanel extends LitElement {
   declare picking: boolean;
   declare deleting?: { deleteFiles: boolean; busy: boolean };
   declare install?: Install;
+  declare screen?: Screen;
   private unsubscribe?: () => void;
   declare createForm: Record<string, string>;
   private loaded = false;
@@ -141,6 +153,7 @@ class DialBuilderPanel extends LitElement {
     this.current = dial.dial_id;
     this.apps = dial.apps.map(toEdit);
     this.voice = toEditVoice(dial.voice, this.meta!);
+    this.screen = { ...dial.screen };
     if (this.voice.customAnimation) this.loadStoredAnimation(dial);
     this.selected = 0;
     this.errors = {};
@@ -255,6 +268,7 @@ class DialBuilderPanel extends LitElement {
               reset_animation: voice.reset,
             }
           : null,
+        screen: this.screen,
       });
       if (result.errors) {
         this.errors = result.errors;
@@ -265,6 +279,7 @@ class DialBuilderPanel extends LitElement {
       const dial = this.dials.find((d) => d.dial_id === this.current)!;
       dial.apps = result.apps!;
       dial.voice = result.voice ?? null;
+      dial.screen = { ...this.screen! };
       this.open(dial);
       this.message = this.meta!.can_install
         ? "Config written. Choose Install on Dial to put it on the Dial."
@@ -278,12 +293,21 @@ class DialBuilderPanel extends LitElement {
     }
   }
 
+  private duplicate() {
+    if (this.dirty && !confirm("Discard unsaved changes to this Dial?")) return;
+    const source = this.dials.find((d) => d.dial_id === this.current)!;
+    this.createForm = { friendly_name: `${source.title} copy`, copy_from: source.dial_id };
+    this.errors = {};
+    this.creating = true;
+  }
+
   private async create() {
     const form = this.createForm;
     const result = await this.hass.callWS<{ dial_id?: string; errors?: Record<string, string> }>({
       type: "dial_builder/create",
       friendly_name: form.friendly_name || "",
       ...(form.api_key ? { api_key: form.api_key } : {}),
+      ...(form.copy_from ? { copy_from: form.copy_from } : {}),
     });
     if (result.errors) {
       this.errors = { create: result.errors };
@@ -439,9 +463,12 @@ class DialBuilderPanel extends LitElement {
           + New Dial
         </button>
         ${!this.creating && this.current
-          ? html`<button class="delete" @click=${() => (this.deleting = { deleteFiles: false, busy: false })}>
-              <ha-icon icon="mdi:delete-outline"></ha-icon> Delete Dial
-            </button>`
+          ? html`<button class="link duplicate" @click=${this.duplicate}>
+                <ha-icon icon="mdi:content-copy"></ha-icon> Duplicate
+              </button>
+              <button class="link delete" @click=${() => (this.deleting = { deleteFiles: false, busy: false })}>
+                <ha-icon icon="mdi:delete-outline"></ha-icon> Delete Dial
+              </button>`
           : nothing}
       </div>
       ${this.renderDelete()} ${this.renderInstall()}
@@ -467,6 +494,23 @@ class DialBuilderPanel extends LitElement {
       <h2>New Dial</h2>
       ${field("friendly_name", "Name", "Kitchen Dial")}
       <p class="hint">${this.t("config_subentries.dial.step.user.data_description.friendly_name", "")}</p>
+      ${this.dials.length
+        ? html`<label>
+            Start from
+            <select
+              .value=${form.copy_from || ""}
+              @change=${(e: Event) => (this.createForm = { ...form, copy_from: (e.target as HTMLSelectElement).value })}
+            >
+              <option value="">An empty Dial</option>
+              ${this.dials.map(
+                (d) =>
+                  html`<option value=${d.dial_id} ?selected=${d.dial_id === form.copy_from}>
+                    A copy of ${d.title}
+                  </option>`,
+              )}
+            </select>
+          </label>`
+        : nothing}
       <details>
         <summary>API key</summary>
         ${field("api_key", "API key secret name", "generated for you")}
@@ -475,7 +519,15 @@ class DialBuilderPanel extends LitElement {
       ${errors.base ? html`<p class="error">${this.error(errors.base)}</p>` : nothing}
       <div class="actions">
         ${this.dials.length
-          ? html`<button class="secondary" @click=${() => (this.creating = false)}>Cancel</button>`
+          ? html`<button
+              class="secondary"
+              @click=${() => {
+                this.creating = false;
+                this.createForm = {};
+              }}
+            >
+              Cancel
+            </button>`
           : nothing}
         <button class="primary" ?disabled=${!form.friendly_name} @click=${this.create}>Create</button>
       </div>
@@ -501,6 +553,7 @@ class DialBuilderPanel extends LitElement {
         </div>
         <div class="side">
           ${this.renderList()} ${this.apps[this.selected] ? this.renderEditor() : nothing} ${this.renderVoice()}
+          ${this.renderScreen()}
         </div>
       </div>
       <div class="savebar">
@@ -647,6 +700,51 @@ class DialBuilderPanel extends LitElement {
     </fieldset>`;
   }
 
+  private updateScreen(changes: Partial<Screen>) {
+    const screen = { ...this.screen!, ...changes };
+    screen.idle_brightness = Math.min(screen.idle_brightness, screen.brightness);
+    this.screen = screen;
+    this.change();
+  }
+
+  private renderScreen() {
+    const screen = this.screen!;
+    const slider = (label: string, key: "brightness" | "idle_brightness", min: number, max: number) => html`
+      <label>
+        ${label}: ${screen[key] ? `${screen[key]}%` : "Off"}
+        <input
+          type="range"
+          min=${min}
+          max=${max}
+          step="5"
+          .value=${String(screen[key])}
+          @input=${(e: Event) => this.updateScreen({ [key]: Number((e.target as HTMLInputElement).value) })}
+        />
+      </label>
+    `;
+    return html`<div class="card">
+      <h2>Screen</h2>
+      ${slider("Brightness", "brightness", 10, 100)}
+      <label>
+        When idle, dim after
+        <select
+          @change=${(e: Event) => this.updateScreen({ idle_after: Number((e.target as HTMLSelectElement).value) })}
+        >
+          ${IDLE_CHOICES.map(
+            ([value, text]) => html`<option value=${value} ?selected=${value === screen.idle_after}>${text}</option>`,
+          )}
+        </select>
+      </label>
+      ${screen.idle_after
+        ? html`${slider("Idle brightness", "idle_brightness", 0, screen.brightness)}
+            <p class="hint">
+              Turning the dial, pressing the button or touching the screen wakes it. That first touch only wakes the
+              screen, so nothing gets pressed by accident.
+            </p>`
+        : nothing}
+    </div>`;
+  }
+
   private renderVoice() {
     const voice = this.voice!;
     const errors = (this.errors.voice || {}) as Record<string, string>;
@@ -784,15 +882,22 @@ class DialBuilderPanel extends LitElement {
       border-color: var(--primary-color);
       color: var(--text-primary-color, #fff);
     }
-    .delete {
-      margin-left: auto;
+    .link {
       display: flex;
       align-items: center;
       gap: 4px;
       background: none;
       border: none;
-      color: var(--error-color);
+      cursor: pointer;
+      font: inherit;
       --mdc-icon-size: 20px;
+    }
+    .duplicate {
+      margin-left: auto;
+      color: var(--primary-color);
+    }
+    .delete {
+      color: var(--error-color);
     }
     button.danger {
       border-radius: 18px;
@@ -929,7 +1034,8 @@ class DialBuilderPanel extends LitElement {
       gap: 8px;
       color: var(--primary-text-color);
     }
-    input:not([type="checkbox"]):not([type="color"]):not([type="range"]):not([type="file"]) {
+    input:not([type="checkbox"]):not([type="color"]):not([type="range"]):not([type="file"]),
+    select {
       font: inherit;
       color: var(--primary-text-color);
       background: var(--input-fill-color, var(--secondary-background-color));

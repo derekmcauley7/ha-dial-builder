@@ -12,6 +12,7 @@ text_sensor:
             - globals.set:
                 id: voice_on
                 value: 'true'
+            - script.execute: wake
             - lvgl.label.update:
                 id: voice_lbl
                 text: !lambda |-
@@ -36,6 +37,7 @@ script:
           value: 'false'
       - script.execute: show_current
       - script.execute: idle_timer
+      - script.execute: wake
 
 lvgl:
   pages:

@@ -199,3 +199,16 @@ def test_hold_routes_only_to_locks(tmp_path):
     nav = render(parse(raw))["dial_builder/d/navigation.yaml"]
     assert "case 2: id(door_hold).execute(); break;" in nav
     assert "a_hold" not in nav
+
+
+def test_screen_defaults_and_limits(kitchen):
+    kitchen.pop("screen")
+    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
+    assert "brightness: 100%" in nav and "screen_timer" not in nav
+    kitchen["screen"] = {"brightness": 60, "idle_after": 30}
+    nav = render(parse(kitchen))["dial_builder/kitchen-dial/navigation.yaml"]
+    assert "delay: 30s" in nav and "light.turn_off: backlight" in nav
+    for bad in ({"brightness": 5}, {"idle_after": -1}, {"brightness": 50, "idle_brightness": 60}):
+        kitchen["screen"] = bad
+        with pytest.raises(SpecError):
+            parse(kitchen)

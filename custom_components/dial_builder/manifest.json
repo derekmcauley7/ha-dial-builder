@@ -12,5 +12,5 @@
   "issue_tracker": "https://github.com/derekmcauley7/ha-dial-builder/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.7"
+  "version": "0.3.8"
 }

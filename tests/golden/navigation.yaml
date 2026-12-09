@@ -49,6 +49,31 @@ script:
             case 4: id(table_show).execute(); break;
           }
 
+  - id: wake
+    then:
+      - if:
+          condition:
+            lambda: 'return id(asleep);'
+          then:
+            - globals.set:
+                id: asleep
+                value: 'false'
+            - light.turn_on:
+                id: backlight
+                brightness: 80%
+      - script.execute: screen_timer
+
+  - id: screen_timer
+    mode: restart
+    then:
+      - delay: 60s
+      - globals.set:
+          id: asleep
+          value: 'true'
+      - light.turn_on:
+          id: backlight
+          brightness: 10%
+
   - id: idle_timer
     mode: restart
     then:

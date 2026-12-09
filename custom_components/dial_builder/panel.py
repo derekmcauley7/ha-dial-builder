@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -20,6 +21,7 @@ from .config_flow import async_create_dial_data
 from .const import (
     CONF_APPS,
     CONF_ESPHOME_DIR,
+    CONF_SCREEN,
     CONF_SHOW_IN_SIDEBAR,
     CONF_VOICE,
     DOMAIN,
@@ -29,7 +31,7 @@ from .const import (
 from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists
 from .generator import APP_TYPES, DOMAIN_TYPES, MAX_APPS, MAX_FRAMES, SpecError, menu_layout, parse
 from .generator.generate import MARKER
-from .generator.spec import icon_names
+from .generator.spec import Screen, icon_names
 from .install import can_install, ws_install
 
 PANEL_PATH = "dial-builder"
@@ -135,6 +137,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
             "name": sub.data["name"],
             "apps": sub.data.get(CONF_APPS, []),
             "voice": sub.data.get(CONF_VOICE),
+            "screen": {**asdict(Screen()), **(sub.data.get(CONF_SCREEN) or {})},
         }
         for sub in (dials(hub) if hub else [])
     ]
@@ -162,6 +165,11 @@ async def ws_icons(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         vol.Required("dial_id"): str,
         vol.Required("apps"): [dict],
         vol.Optional("voice"): vol.Any(None, dict),
+        vol.Optional("screen"): {
+            vol.Required("brightness"): int,
+            vol.Required("idle_after"): int,
+            vol.Required("idle_brightness"): int,
+        },
     }
 )
 @websocket_api.async_response
@@ -196,7 +204,7 @@ async def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         connection.send_result(msg["id"], {"errors": errors})
         return
 
-    changes = {CONF_APPS: apps, CONF_VOICE: voice}
+    changes = {CONF_APPS: apps, CONF_VOICE: voice, CONF_SCREEN: msg.get("screen", dial.data.get(CONF_SCREEN))}
     try:
         await hass.async_add_executor_job(parse, spec_for(hass, hub, dial, **changes))
     except SpecError as err:
@@ -213,6 +221,7 @@ async def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         vol.Required("type"): "dial_builder/create",
         vol.Required("friendly_name"): str,
         vol.Optional("api_key"): str,
+        vol.Optional("copy_from"): str,
     }
 )
 @websocket_api.async_response
@@ -221,15 +230,31 @@ async def ws_create(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     if hub is None:
         connection.send_error(msg["id"], "not_found", "Dial Builder is not set up")
         return
+    source = _dial(hub, msg["copy_from"]) if "copy_from" in msg else None
+    if "copy_from" in msg and source is None:
+        connection.send_error(msg["id"], "not_found", "Unknown Dial")
+        return
     data, errors = await async_create_dial_data(hass, hub, msg["friendly_name"], msg.get("api_key"))
     if errors:
         connection.send_result(msg["id"], {"errors": errors})
         return
+    if source:
+        data.update({key: source.data.get(key) for key in (CONF_APPS, CONF_VOICE, CONF_SCREEN)})
+        await hass.async_add_executor_job(
+            _copy_animation, Path(hub.data[CONF_ESPHOME_DIR]), source.data["name"], data["name"]
+        )
     dial = ConfigSubentry(
         data=MappingProxyType(data), subentry_type=SUBENTRY_DIAL, title=data["friendly_name"], unique_id=data["name"]
     )
     hass.config_entries.async_add_subentry(hub, dial)
     connection.send_result(msg["id"], {"dial_id": dial.subentry_id})
+
+
+def _copy_animation(esphome_dir: Path, source: str, target: str) -> None:
+    gif = esphome_dir / "dial_builder" / source / "animation.gif"
+    if gif.is_file():
+        (esphome_dir / "dial_builder" / target).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(gif, esphome_dir / "dial_builder" / target / "animation.gif")
 
 
 def _delete_files(esphome_dir: Path, name: str) -> None:
