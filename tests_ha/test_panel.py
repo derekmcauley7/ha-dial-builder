@@ -100,6 +100,22 @@ async def test_create(hass, hass_ws_client, entry, esphome_dir):
     assert "office_dial_api_key" in (esphome_dir / "secrets.yaml").read_text()
 
 
+async def test_fan_without_speed_is_on_off(hass, hass_ws_client, entry, dial, esphome_dir):
+    hass.states.async_set("fan.dehumidifier", "off", {"supported_features": 48})
+    hass.states.async_set("fan.ceiling", "off", {"supported_features": 49})
+    client = await _client(hass, hass_ws_client, entry)
+    apps = [
+        {"type": "fan", "entity": entity, "icon": "mdi:fan", "colour": "#000000"}
+        for entity in ("fan.dehumidifier", "fan.ceiling")
+    ]
+    await client.send_json_auto_id({"type": "dial_builder/save", "dial_id": dial.subentry_id, "apps": apps})
+    saved = (await client.receive_json())["result"]["apps"]
+    assert [a["on_off"] for a in saved] == [True, False]
+    await hass.async_block_till_done()
+    device = (esphome_dir / "kitchen-dial.yaml").read_text()
+    assert "apps/toggle.yaml" in device and "apps/level.yaml" in device
+
+
 async def test_duplicate(hass, hass_ws_client, entry, dial, esphome_dir):
     apps = [{"key": "lamp", "type": "light", "entity": "light.lamp", "label": "Lamp", "icon": "mdi:lamp"}]
     screen = {"brightness": 50, "idle_after": 30, "idle_brightness": 5}

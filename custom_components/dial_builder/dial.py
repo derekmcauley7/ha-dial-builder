@@ -17,6 +17,7 @@ from .const import CONF_ESPHOME_DIR
 from .generator import APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
 
 COVER_SET_POSITION = 4
+FAN_SET_SPEED = 1
 DEFAULT_VOICE_COLOUR = "0x4FC3F7"
 BINARY_TEXT = {
     "door": ("OPEN", "CLOSED"),
@@ -82,6 +83,11 @@ async def library_playlists(hass: HomeAssistant) -> list[dict] | None:
     return [{"name": p["name"].strip() or p["uri"], "uri": p["uri"]} for p in response["items"]]
 
 
+def fan_on_off(attributes: dict) -> bool:
+    """True for a fan that can only be switched on and off, with no speed."""
+    return not attributes.get("supported_features", 0) & FAN_SET_SPEED
+
+
 async def build_app(
     hass: HomeAssistant,
     user_input: dict[str, Any],
@@ -118,6 +124,8 @@ async def build_app(
         "icon": user_input["icon"],
         "colour": hex_colour(user_input["colour"]),
     }
+    if app_type == "fan":
+        app["on_off"] = fan_on_off(attributes)
     if app_type == "climate":
         modes = [m for m in attributes.get("hvac_modes", []) if m != "off"]
         app["on_mode"] = "heat" if "heat" in modes or not modes else modes[0]

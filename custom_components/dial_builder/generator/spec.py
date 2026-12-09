@@ -181,6 +181,7 @@ class App:
     unit: str = ""
     on_text: str = "ON"
     off_text: str = "OFF"
+    on_off: bool = False
 
     @property
     def glyph(self) -> str:
@@ -192,7 +193,7 @@ class App:
 
     @property
     def template(self) -> str:
-        return APP_TYPES[self.type]["template"]
+        return "toggle" if self.on_off else APP_TYPES[self.type]["template"]
 
     @property
     def holds(self) -> bool:
@@ -201,6 +202,8 @@ class App:
     @property
     def template_vars(self) -> dict:
         """Extra include vars for this app's firmware template."""
+        if self.on_off:
+            return {}
         match self.type:
             case "climate":
                 return {"on_mode": self.on_mode}
@@ -301,6 +304,7 @@ def _app(raw: dict, i: int, capitals: bool) -> App:
         unit=str(raw.get("unit", "")),
         on_text=str(raw.get("on_text", "ON")),
         off_text=str(raw.get("off_text", "OFF")),
+        on_off=bool(raw.get("on_off", False)),
     )
     glyph(app.icon)
     return app

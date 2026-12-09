@@ -28,6 +28,7 @@ from .const import (
     SUBENTRY_DIAL,
     names_in_capitals,
 )
+from .dial import fan_on_off
 from .generator import SpecError, generate
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,6 +56,13 @@ def dials(entry: ConfigEntry) -> list[ConfigSubentry]:
     return [sub for sub in entry.subentries.values() if sub.subentry_type == SUBENTRY_DIAL]
 
 
+def _with_fan_kind(hass: HomeAssistant, app: dict) -> dict:
+    """Fill in whether a fan saved by an older version has a speed, once its state is known."""
+    if app.get("type") != "fan" or "on_off" in app or not (state := hass.states.get(app["entity"])):
+        return app
+    return {**app, "on_off": fan_on_off(state.attributes)}
+
+
 def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **changes) -> dict:
     data = {**dial.data, **changes}
     return {
@@ -62,7 +70,7 @@ def spec_for(hass: HomeAssistant, entry: ConfigEntry, dial: ConfigSubentry, **ch
         "friendly_name": data["friendly_name"],
         CONF_ESPHOME_DIR: entry.data[CONF_ESPHOME_DIR],
         CONF_SECRETS: {**entry.data[CONF_SECRETS], "api_key": data["api_key"]},
-        CONF_APPS: data.get(CONF_APPS, []),
+        CONF_APPS: [_with_fan_kind(hass, app) for app in data.get(CONF_APPS, [])],
         CONF_VOICE: data.get(CONF_VOICE),
         CONF_SCREEN: data.get(CONF_SCREEN),
         CONF_NAMES_IN_CAPITALS: names_in_capitals(entry.options),

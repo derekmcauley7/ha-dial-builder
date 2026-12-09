@@ -233,3 +233,9 @@ def test_screen_limits(kitchen):
         kitchen["screen"] = bad
         with pytest.raises(SpecError):
             parse(kitchen)
+
+
+def test_on_off_fan_uses_toggle_screen(kitchen):
+    kitchen["apps"] = [{"key": "dry", "type": "fan", "entity": "fan.dehumidifier", "on_off": True}]
+    device = render(parse(kitchen))["kitchen-dial.yaml"]
+    assert "dial_builder/apps/toggle.yaml" in device and "set_action" not in device
