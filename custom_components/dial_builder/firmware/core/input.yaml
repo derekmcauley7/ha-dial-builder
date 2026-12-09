@@ -39,6 +39,8 @@ touchscreen:
     id: touch
     i2c_id: internal_i2c
     address: 0x38
+    # Poll often enough that a quick tap is never missed between reads.
+    update_interval: 20ms
     on_touch:
       - lambda: |-
           id(swipe_dx) = 0; id(swipe_dy) = 0; id(touch_moved) = false; id(touch_ms) = millis();
@@ -50,7 +52,7 @@ touchscreen:
           const auto &t = touches[0];
           id(swipe_dx) = (int) t.x - (int) t.x_org;
           id(swipe_dy) = (int) t.y - (int) t.y_org;
-          if (abs(id(swipe_dx)) > 15 || abs(id(swipe_dy)) > 15) id(touch_moved) = true;
+          if (abs(id(swipe_dx)) > 28 || abs(id(swipe_dy)) > 28) id(touch_moved) = true;
     on_release:
       - if:
           condition:
@@ -64,7 +66,7 @@ touchscreen:
                 else:
                   - if:
                       condition:
-                        lambda: 'return !id(touch_moved) && millis() - id(nav_ms) > 400;'
+                        lambda: 'return !id(touch_moved) && millis() - id(nav_ms) > 250;'
                       then:
                         - if:
                             condition:
