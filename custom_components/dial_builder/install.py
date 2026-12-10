@@ -16,9 +16,11 @@ from .entries import find_dial, hub_entry
 # ESPHome's own internals: if a Home Assistant release moves them, Install on Dial is hidden.
 try:
     from homeassistant.components.esphome.dashboard import async_get_dashboard
-    from homeassistant.components.esphome.update import KEY_UPDATE_LOCK
 except ImportError:
     async_get_dashboard = None
+
+# The lock ESPHome's firmware updates use, so only one compile runs at a time.
+ESPHOME_UPDATE_LOCK = "esphome_update_lock"
 
 PERCENT_RE = re.compile(r"(\d{1,3})%")
 INSTALLING: HassKey[set[str]] = HassKey("dial_builder_installing")
@@ -55,8 +57,7 @@ async def async_install(hass: HomeAssistant, name: str, send: Any) -> str | None
                 send({"progress": min(int(found[-1]), 100)})
 
         send({"stage": "compiling"})
-        # Shared with ESPHome's firmware updates so only one compile runs at a time.
-        async with hass.data.setdefault(KEY_UPDATE_LOCK, asyncio.Lock()):
+        async with hass.data.setdefault(ESPHOME_UPDATE_LOCK, asyncio.Lock()):
             if not await dashboard.api.compile(configuration, line):
                 return "compile_failed"
         send({"stage": "uploading", "progress": 0})
