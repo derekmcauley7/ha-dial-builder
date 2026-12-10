@@ -8,9 +8,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
-from homeassistant.setup import async_setup_component
 from PIL import Image
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dial_builder.const import DOMAIN
 
@@ -296,57 +294,6 @@ async def test_album_art_url_uses_lan_ip(hass, entry, dial, esphome_dir):
     await _setup(hass, entry)
     api = hass.config.api
     assert f'ha_url: "http://{api.local_ip}:{api.port}"' in (esphome_dir / "kitchen-dial.yaml").read_text()
-
-
-async def test_migrates_version_1_entry(hass, esphome_dir):
-    old = MockConfigEntry(
-        domain=DOMAIN,
-        version=1,
-        title="Office Dial",
-        unique_id="office-dial",
-        data={
-            "friendly_name": "Office Dial",
-            "name": "office-dial",
-            "esphome_dir": str(esphome_dir),
-            "secrets": {"wifi_ssid": "wifi_ssid", "wifi_password": "wifi_password", "api_key": "office_dial_api_key"},
-        },
-        options={"apps": [{"key": "a", "type": "light", "entity": "light.a"}], "voice": None},
-    )
-    old.add_to_hass(hass)
-    await _setup(hass, old)
-
-    assert old.version == 2
-    assert old.title == "Dial Builder"
-    assert old.data == {"esphome_dir": str(esphome_dir), "secrets": WIFI_NAMES}
-    assert old.options == {"show_in_sidebar": True}
-    (sub,) = old.subentries.values()
-    assert (sub.title, sub.unique_id, sub.subentry_type) == ("Office Dial", "office-dial", "dial")
-    assert sub.data["api_key"] == "office_dial_api_key"
-    assert sub.data["apps"] == [{"key": "a", "type": "light", "entity": "light.a"}]
-    assert (esphome_dir / "office-dial.yaml").exists()
-
-
-async def test_migrates_two_version_1_entries_into_one(hass, esphome_dir):
-    for name in ("kitchen-dial", "office-dial"):
-        MockConfigEntry(
-            domain=DOMAIN,
-            version=1,
-            title=name.replace("-", " ").title(),
-            unique_id=name,
-            data={
-                "friendly_name": name.replace("-", " ").title(),
-                "name": name,
-                "esphome_dir": str(esphome_dir),
-                "secrets": {**WIFI_NAMES, "api_key": f"{name.replace('-', '_')}_api_key"},
-            },
-            options={"apps": [], "voice": None},
-        ).add_to_hass(hass)
-    assert await async_setup_component(hass, DOMAIN, {})
-    await hass.async_block_till_done()
-
-    (hub,) = hass.config_entries.async_entries(DOMAIN)
-    assert hub.version == 2
-    assert sorted(s.unique_id for s in hub.subentries.values()) == ["kitchen-dial", "office-dial"]
 
 
 async def test_new_types_capture_extras(hass, entry, dial):

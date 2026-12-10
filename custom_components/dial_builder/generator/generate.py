@@ -7,7 +7,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from .frames import frame_ids, write_frames
-from .spec import Spec, SpecError, parse
+from .spec import Spec, SpecError, dial_dir, parse
 
 PACKAGE = Path(__file__).parent
 FIRMWARE = PACKAGE.parent / "firmware"
@@ -130,7 +130,7 @@ def generate(raw: dict, force: bool = False) -> Result:
 
     for rel, content in render(spec).items():
         _write(root / rel, content, result)
-    custom = root / "dial_builder" / spec.name / "custom.yaml"
+    custom = dial_dir(root, spec.name) / "custom.yaml"
     legacy = root / f"{spec.name}-custom.yaml"
     if legacy.exists() and not custom.exists():
         legacy.rename(custom)
@@ -140,5 +140,5 @@ def generate(raw: dict, force: bool = False) -> Result:
             custom, f"# Your own additions for {spec.name}. Dial Builder never overwrites this file.\n{{}}\n", result
         )
     if spec.voice:
-        result.changed += write_frames(root / "dial_builder" / spec.name, spec.voice)
+        result.changed += write_frames(dial_dir(root, spec.name), spec.voice)
     return result

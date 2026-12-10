@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps, ImageSequence
 
-from .spec import Voice
+from .spec import ANIMATION, Voice
 
 DEFAULT = "default"
 
@@ -58,7 +58,7 @@ def _pulse(count: int, size: int, colour: str) -> list[Image.Image]:
 
 def write_frames(device_dir: Path, voice: Voice) -> list[Path]:
     """Render voice frames into device_dir/frames, skipping work when nothing changed."""
-    stored = device_dir / "animation.gif"
+    stored = device_dir / ANIMATION
     if voice.gif == DEFAULT:
         stored.unlink(missing_ok=True)
     elif voice.gif:

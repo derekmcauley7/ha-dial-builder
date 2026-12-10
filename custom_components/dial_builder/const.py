@@ -1,5 +1,10 @@
+from __future__ import annotations
+
+import asyncio
 from collections.abc import Mapping
 from typing import Any
+
+from homeassistant.util.hass_dict import HassKey
 
 DOMAIN = "dial_builder"
 SUBENTRY_DIAL = "dial"
@@ -18,3 +23,6 @@ SERVICE_GENERATE = "generate"
 
 def names_in_capitals(options: Mapping[str, Any]) -> bool:
     return options.get(CONF_NAMES_IN_CAPITALS, options.get("uppercase", True))
+
+
+GENERATE_LOCK: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}_generate_lock")

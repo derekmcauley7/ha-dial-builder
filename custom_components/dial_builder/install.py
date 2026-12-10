@@ -9,19 +9,23 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util.hass_dict import HassKey
 
-# Shared with the ESPHome integration's firmware updates so only one compile runs at a time.
-COMPILE_LOCK = "esphome_update_lock"
+from .entries import find_dial, hub_entry
+
+# ESPHome's own internals: if a Home Assistant release moves them, Install on Dial is hidden.
+try:
+    from homeassistant.components.esphome.dashboard import async_get_dashboard
+    from homeassistant.components.esphome.update import KEY_UPDATE_LOCK
+except ImportError:
+    async_get_dashboard = None
+
 PERCENT_RE = re.compile(r"(\d{1,3})%")
-INSTALLING = "dial_builder_installing"
+INSTALLING: HassKey[set[str]] = HassKey("dial_builder_installing")
 
 
 def _dashboard(hass: HomeAssistant) -> Any:
-    if "esphome" not in hass.config.components:
-        return None
-    try:
-        from homeassistant.components.esphome.dashboard import async_get_dashboard
-    except ImportError:
+    if async_get_dashboard is None or "esphome" not in hass.config.components:
         return None
     return async_get_dashboard(hass)
 
@@ -51,7 +55,8 @@ async def async_install(hass: HomeAssistant, name: str, send: Any) -> str | None
                 send({"progress": min(int(found[-1]), 100)})
 
         send({"stage": "compiling"})
-        async with hass.data.setdefault(COMPILE_LOCK, asyncio.Lock()):
+        # Shared with ESPHome's firmware updates so only one compile runs at a time.
+        async with hass.data.setdefault(KEY_UPDATE_LOCK, asyncio.Lock()):
             if not await dashboard.api.compile(configuration, line):
                 return "compile_failed"
         send({"stage": "uploading", "progress": 0})
@@ -67,9 +72,7 @@ async def async_install(hass: HomeAssistant, name: str, send: Any) -> str | None
 @websocket_api.websocket_command({vol.Required("type"): "dial_builder/install", vol.Required("dial_id"): str})
 @websocket_api.async_response
 async def ws_install(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
-    from .panel import _dial, _hub
-
-    dial = _dial(_hub(hass), msg["dial_id"])
+    dial = find_dial(hub_entry(hass), msg["dial_id"])
     if dial is None:
         connection.send_error(msg["id"], "not_found", "Dial not found")
         return

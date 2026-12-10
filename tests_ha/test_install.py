@@ -3,6 +3,8 @@ from unittest.mock import patch
 import pytest
 from test_panel import _client
 
+from custom_components.dial_builder.generation import _install_hint
+
 
 class FakeDashboard:
     def __init__(self, compiles=True, devices=("kitchen-dial",)):
@@ -64,3 +66,10 @@ async def test_list_says_whether_install_works(hass, hass_ws_client, entry):
     client = await _client(hass, hass_ws_client, entry)
     await client.send_json_auto_id({"type": "dial_builder/list"})
     assert (await client.receive_json())["result"]["meta"]["can_install"] is False
+
+
+async def test_notification_points_to_the_right_install(hass):
+    with patch("custom_components.dial_builder.install._dashboard", return_value=FakeDashboard()):
+        assert "**Install on Dial**" in _install_hint(hass)
+    with patch("custom_components.dial_builder.install._dashboard", return_value=None):
+        assert "ESPHome Builder" in _install_hint(hass)

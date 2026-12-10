@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
-from pathlib import Path
 from typing import Any
 
 from homeassistant.components.file_upload import process_uploaded_file
@@ -14,7 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from PIL import Image
 
 from .const import CONF_ESPHOME_DIR
-from .generator import APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, glyph
+from .generator import ANIMATION, APP_TYPES, DOMAIN_TYPES, RESERVED_KEYS, SpecError, dial_dir, glyph
 
 COVER_SET_POSITION = 4
 FAN_SET_SPEED = 1
@@ -143,7 +142,7 @@ async def build_app(
 
 def store_gif(hass: HomeAssistant, entry_data: dict, file_id: str) -> str | None:
     """Copy an uploaded GIF to where the generator reads it and return its short hash."""
-    target = Path(entry_data[CONF_ESPHOME_DIR]) / "dial_builder" / entry_data["name"] / "animation.gif"
+    target = dial_dir(entry_data[CONF_ESPHOME_DIR], entry_data["name"]) / ANIMATION
     with process_uploaded_file(hass, file_id) as path:
         try:
             with Image.open(path) as img:

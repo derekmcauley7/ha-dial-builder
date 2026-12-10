@@ -6,6 +6,13 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+ANIMATION = "animation.gif"
+
+
+def dial_dir(esphome_dir: str | Path, name: str) -> Path:
+    """Where a Dial's own files live: its includes, frames, uploaded GIF and custom.yaml."""
+    return Path(esphome_dir) / "dial_builder" / name
+
 
 class SpecError(ValueError):
     pass
