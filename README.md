@@ -39,7 +39,7 @@ Design an [M5Stack Dial v1.1](https://openelab.io/products/m5stack-dial-v1-1?sca
 
 - Home Assistant 2026.11 or newer
 - The [ESPHome Builder](https://esphome.io/guides/getting_started_hassio) app (ESPHome 2026.11 or newer)
-- An M5Stack Dial v1.1 (SKU K130-V11)
+- An M5Stack Dial v1.1 (SKU K130-V11) or an Elecrow CrowPanel 1.28" rotary display
 - Music Assistant, if you want playlists
 
 ## Install
@@ -63,6 +63,8 @@ Or add it by hand: HACS → ⋮ → Custom repositories → `https://github.com/
 5. Add the Dial in **Settings → Devices & services → ESPHome**, then open its **Configure** and tick **Allow the device to perform Home Assistant actions**.
 
 Every time you save, the config is rewritten and a notification reminds you to install the update.
+
+> **Note:** **Install on Dial** relies on internal code in Home Assistant's ESPHome integration, which has no public API for compiling and uploading firmware. A Home Assistant release can change that code at any time; if it does, the button disappears and you can install from ESPHome Builder as usual.
 
 ### Settings
 
@@ -100,3 +102,7 @@ cd frontend && npm ci && npm run build
 ```
 
 CI also compiles the firmware for three sample configs with ESPHome.
+
+## Credits
+
+CrowPanel 1.28" support is based on hardware bring-up by [Clark Snyder (@tykale)](https://github.com/tykale/ha-dial-builder).

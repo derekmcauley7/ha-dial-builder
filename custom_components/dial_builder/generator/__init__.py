@@ -2,6 +2,8 @@ from .generate import Result, generate, menu_layout, render
 from .spec import (
     ANIMATION,
     APP_TYPES,
+    BOARDS,
+    DEFAULT_BOARD,
     DOMAIN_TYPES,
     MAX_APPS,
     MAX_FRAMES,
@@ -16,6 +18,8 @@ from .spec import (
 __all__ = [
     "ANIMATION",
     "APP_TYPES",
+    "BOARDS",
+    "DEFAULT_BOARD",
     "DOMAIN_TYPES",
     "MAX_APPS",
     "MAX_FRAMES",

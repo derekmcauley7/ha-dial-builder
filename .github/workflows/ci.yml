@@ -79,6 +79,7 @@ jobs:
           - tests/specs/six.yaml
           - tests/specs/controls.yaml
           - tests/specs/readouts.yaml
+          - tests/specs/crowpanel.yaml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

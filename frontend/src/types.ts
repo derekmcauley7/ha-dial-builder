@@ -58,6 +58,7 @@ export interface Dial {
   dial_id: string;
   title: string;
   name: string;
+  board: string;
   apps: StoredApp[];
   voice: StoredVoice | null;
   screen: Screen;
@@ -82,6 +83,7 @@ export interface Meta {
   max_apps: number;
   max_frames: number;
   layouts: Record<string, Layout>;
+  boards: Record<string, string>;
   voice_colour: string;
   names_in_capitals: boolean;
   can_install: boolean;

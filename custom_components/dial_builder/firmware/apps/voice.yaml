@@ -9,6 +9,11 @@ text_sensor:
             lambda: 'return x == "listening" || x == "processing" || x == "responding";'
           then:
             - script.stop: voice_end
+            - if:
+                condition:
+                  lambda: 'return !id(voice_on);'
+                then:
+                  - lvgl.animimg.start: voice_img
             - globals.set:
                 id: voice_on
                 value: 'true'
@@ -35,6 +40,7 @@ script:
       - globals.set:
           id: voice_on
           value: 'false'
+      - lvgl.animimg.stop: voice_img
       - script.execute: show_current
       - script.execute: idle_timer
       - script.execute: wake
@@ -48,6 +54,7 @@ lvgl:
             id: voice_img
             align: CENTER
             duration: 2s
+            auto_start: false
             src: ${frames}
         - label:
             id: voice_lbl

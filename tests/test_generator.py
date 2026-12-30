@@ -239,3 +239,21 @@ def test_on_off_fan_uses_toggle_screen(kitchen):
     kitchen["apps"] = [{"key": "dry", "type": "fan", "entity": "fan.dehumidifier", "on_off": True}]
     device = render(parse(kitchen))["kitchen-dial.yaml"]
     assert "dial_builder/apps/toggle.yaml" in device and "set_action" not in device
+
+
+def test_board_picks_hardware_file(kitchen, tmp_path):
+    assert "core/boards/m5dial.yaml" in render(parse(kitchen))["kitchen-dial.yaml"]
+    kitchen["board"] = "crowpanel"
+    assert "core/boards/crowpanel.yaml" in render(parse(kitchen))["kitchen-dial.yaml"]
+    kitchen["board"] = "nope"
+    with pytest.raises(SpecError):
+        parse(kitchen)
+
+
+def test_old_single_board_file_is_removed(kitchen, tmp_path):
+    kitchen["esphome_dir"] = str(tmp_path)
+    (tmp_path / "dial_builder" / "core").mkdir(parents=True)
+    (tmp_path / "dial_builder" / "core" / "board.yaml").write_text("old")
+    generate(kitchen)
+    assert not (tmp_path / "dial_builder" / "core" / "board.yaml").exists()
+    assert (tmp_path / "dial_builder" / "core" / "boards" / "crowpanel.yaml").exists()

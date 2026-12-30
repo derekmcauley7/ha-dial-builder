@@ -67,6 +67,8 @@ APP_TYPES: dict[str, dict] = {
     "lock": {"domains": ["lock"], "template": "lock", "icon": "mdi:lock", "colour": "0xFFB300", "holds": True},
 }
 DOMAIN_TYPES = {domain: t for t, meta in APP_TYPES.items() for domain in meta["domains"]}
+BOARDS = {"m5dial": "M5Stack Dial v1.1", "crowpanel": 'Elecrow CrowPanel 1.28"'}
+DEFAULT_BOARD = "m5dial"
 RUN_ACTIONS = {
     "button": "button.press",
     "input_button": "input_button.press",
@@ -272,6 +274,7 @@ class Spec:
     friendly_name: str
     esphome_dir: Path
     apps: list[App]
+    board: str = DEFAULT_BOARD
     voice: Voice | None = None
     screen: Screen = field(default_factory=Screen)
     ha_url: str | None = None
@@ -321,6 +324,9 @@ def parse(raw: dict) -> Spec:
     name = raw.get("name", "")
     if not NAME_RE.match(name):
         raise SpecError(f"name '{name}' must be lowercase letters, digits or - (max 31)")
+    board = raw.get("board") or DEFAULT_BOARD
+    if board not in BOARDS:
+        raise SpecError(f"board must be one of {', '.join(BOARDS)}")
     capitals = bool(raw.get("names_in_capitals", True))
     apps = [_app(a, i, capitals) for i, a in enumerate(raw.get("apps", []))]
     if not 1 <= len(apps) <= MAX_APPS:
@@ -349,6 +355,7 @@ def parse(raw: dict) -> Spec:
         friendly_name=raw.get("friendly_name") or name.replace("-", " ").title(),
         esphome_dir=Path(raw.get("esphome_dir", "/config/esphome")),
         apps=apps,
+        board=board,
         voice=voice,
         screen=_screen(raw.get("screen") or {}),
         ha_url=(raw.get("ha_url") or "").rstrip("/") or None,
