@@ -193,9 +193,10 @@ async def test_reconfigure_writes_config(hass, entry, dial, esphome_dir):
         "colour": "0xE8642C",
     }
     assert heat["on_mode"] == "heat_cool"
-    assert "connection: !include dial_builder/kitchen-dial/connection.yaml" in (
-        esphome_dir / "kitchen-dial.yaml"
-    ).read_text()
+    assert (
+        "connection: !include dial_builder/kitchen-dial/connection.yaml"
+        in (esphome_dir / "kitchen-dial.yaml").read_text()
+    )
     connection = (esphome_dir / "dial_builder" / "kitchen-dial" / "connection.yaml").read_text()
     assert "key: !secret dial_api_key" in connection
     assert "ssid: !secret wifi_ssid" in connection
