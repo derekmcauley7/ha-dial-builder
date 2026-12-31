@@ -106,8 +106,16 @@ async def test_add_dial_generates_api_key(hass, entry, esphome_dir):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     sub = next(s for s in entry.subentries.values() if s.unique_id == "cafe-dial-office")
     assert sub.data["api_key"] == "cafe_dial_office_api_key"
+    assert sub.data["board"] == "m5dial"
     saved = yaml.safe_load((esphome_dir / "secrets.yaml").read_text())
     assert len(base64.b64decode(saved["cafe_dial_office_api_key"])) == 32
+
+
+async def test_add_crowpanel_dial(hass, entry, esphome_dir):
+    await _setup(hass, entry)
+    await _add_dial(hass, entry, friendly_name="Desk Dial", board="crowpanel")
+    sub = next(s for s in entry.subentries.values() if s.unique_id == "desk-dial")
+    assert sub.data["board"] == "crowpanel"
 
 
 async def test_add_dial_errors(hass, entry, esphome_dir):

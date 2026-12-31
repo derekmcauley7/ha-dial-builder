@@ -317,7 +317,7 @@ class DialBuilderPanel extends LitElement {
       type: "dial_builder/create",
       friendly_name: form.friendly_name || "",
       ...(form.api_key ? { api_key: form.api_key } : {}),
-      ...(form.copy_from ? { copy_from: form.copy_from } : {}),
+      ...(form.copy_from ? { copy_from: form.copy_from } : { board: form.board || "m5dial" }),
     });
     if (result.errors) {
       this.errors = { create: result.errors };
@@ -521,6 +521,20 @@ class DialBuilderPanel extends LitElement {
             </select>
           </label>`
         : nothing}
+      ${form.copy_from
+        ? nothing
+        : html`<label>
+            Hardware
+            <select
+              @change=${(e: Event) => (this.createForm = { ...form, board: (e.target as HTMLSelectElement).value })}
+            >
+              ${Object.entries(this.meta!.boards).map(
+                ([id, label]) =>
+                  html`<option value=${id} ?selected=${id === (form.board || "m5dial")}>${label}</option>`,
+              )}
+            </select>
+          </label>`}
+      ${errors.board ? html`<p class="error">${this.error(errors.board)}</p>` : nothing}
       <details>
         <summary>API key</summary>
         ${field("api_key", "API key secret name", "generated for you")}
@@ -560,6 +574,7 @@ class DialBuilderPanel extends LitElement {
             @reorder=${(e: CustomEvent) => this.moveApp(e.detail.from, e.detail.to)}
           ></dial-ring>
           <p class="hint">Drag icons around the ring to change the order. Click one to edit it.</p>
+          <p class="hint">Hardware: ${this.meta!.boards[this.dials.find((d) => d.dial_id === this.current)?.board ?? ""]}</p>
         </div>
         <div class="side">
           ${this.renderList()} ${this.apps[this.selected] ? this.renderEditor() : nothing} ${this.renderVoice()}

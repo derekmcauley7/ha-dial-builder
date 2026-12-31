@@ -42,6 +42,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_APPS,
+    CONF_BOARD,
     CONF_ESPHOME_DIR,
     CONF_NAMES_IN_CAPITALS,
     CONF_SECRETS,
@@ -52,7 +53,7 @@ from .const import (
     names_in_capitals,
 )
 from .dial import DEFAULT_VOICE_COLOUR, build_app, build_voice, library_playlists, plain_label, rgb
-from .generator import APP_TYPES, MAX_APPS, MAX_FRAMES
+from .generator import APP_TYPES, BOARDS, DEFAULT_BOARD, MAX_APPS, MAX_FRAMES
 from .generator.generate import MARKER
 from .generator.spec import NAME_RE, SECRET_RE
 
@@ -117,7 +118,7 @@ def prepare_dial(esphome_dir: str, name: str, api_key: str) -> str | None:
 
 
 async def async_create_dial_data(
-    hass: HomeAssistant, hub: ConfigEntry, friendly_name: str, api_key: str | None
+    hass: HomeAssistant, hub: ConfigEntry, friendly_name: str, api_key: str | None, board: str = DEFAULT_BOARD
 ) -> tuple[dict | None, dict[str, str]]:
     """Validate a new Dial and return its sub-entry data."""
     name = slug(friendly_name)
@@ -125,10 +126,13 @@ async def async_create_dial_data(
         return None, {"friendly_name": "invalid_name"}
     if any(sub.unique_id == name for sub in hub.subentries.values()):
         return None, {"friendly_name": "already_configured"}
+    if board not in BOARDS:
+        return None, {CONF_BOARD: "unknown_board"}
     api_key = api_key or f"{name.replace('-', '_')}_api_key"
     if error := await hass.async_add_executor_job(prepare_dial, hub.data[CONF_ESPHOME_DIR], name, api_key):
         return None, {"base": error}
-    return {"name": name, "friendly_name": friendly_name, "api_key": api_key, CONF_APPS: [], CONF_VOICE: None}, {}
+    data = {"name": name, "friendly_name": friendly_name, "api_key": api_key, CONF_BOARD: board, CONF_APPS: []}
+    return {**data, CONF_VOICE: None}, {}
 
 
 class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -232,14 +236,27 @@ class DialSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             data, errors = await async_create_dial_data(
-                self.hass, self._get_entry(), user_input["friendly_name"], user_input.get("api_key")
+                self.hass,
+                self._get_entry(),
+                user_input["friendly_name"],
+                user_input.get("api_key"),
+                user_input[CONF_BOARD],
             )
             if data:
                 return self.async_create_entry(title=data["friendly_name"], data=data, unique_id=data["name"])
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema({vol.Required("friendly_name"): str, vol.Optional("api_key"): str}), user_input
+                vol.Schema(
+                    {
+                        vol.Required("friendly_name"): str,
+                        vol.Required(CONF_BOARD, default=DEFAULT_BOARD): SelectSelector(
+                            SelectSelectorConfig(options=list(BOARDS), translation_key=CONF_BOARD)
+                        ),
+                        vol.Optional("api_key"): str,
+                    }
+                ),
+                user_input,
             ),
             errors=errors,
         )

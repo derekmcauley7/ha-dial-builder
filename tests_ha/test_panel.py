@@ -22,6 +22,7 @@ async def test_list(hass, hass_ws_client, entry, dial):
             "title": "Kitchen Dial",
             "name": "kitchen-dial",
             "apps": [],
+            "board": "m5dial",
             "voice": None,
             "screen": {"brightness": 100, "idle_after": 0, "idle_brightness": 0, "now_playing_after": 10},
         }
@@ -116,6 +117,15 @@ async def test_fan_without_speed_is_on_off(hass, hass_ws_client, entry, dial, es
     assert "apps/toggle.yaml" in device and "apps/level.yaml" in device
 
 
+async def test_create_for_crowpanel(hass, hass_ws_client, entry, esphome_dir):
+    client = await _client(hass, hass_ws_client, entry)
+    await client.send_json_auto_id({"type": "dial_builder/create", "friendly_name": "Desk Dial", "board": "crowpanel"})
+    dial_id = (await client.receive_json())["result"]["dial_id"]
+    assert entry.subentries[dial_id].data["board"] == "crowpanel"
+    await client.send_json_auto_id({"type": "dial_builder/create", "friendly_name": "Bad", "board": "nope"})
+    assert (await client.receive_json())["result"]["errors"] == {"board": "unknown_board"}
+
+
 async def test_duplicate(hass, hass_ws_client, entry, dial, esphome_dir):
     apps = [{"key": "lamp", "type": "light", "entity": "light.lamp", "label": "Lamp", "icon": "mdi:lamp"}]
     screen = {"brightness": 50, "idle_after": 30, "idle_brightness": 5}
@@ -130,6 +140,7 @@ async def test_duplicate(hass, hass_ws_client, entry, dial, esphome_dir):
     copy = entry.subentries[result["result"]["dial_id"]].data
     assert (copy["name"], copy["apps"], copy["screen"]) == ("office-dial", apps, screen)
     assert copy["api_key"] == "office_dial_api_key"
+    assert copy["board"] == "m5dial"
     assert (esphome_dir / "dial_builder" / "office-dial" / "animation.gif").read_bytes() == b"GIF89a"
 
 

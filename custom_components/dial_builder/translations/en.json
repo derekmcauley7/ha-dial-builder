@@ -49,14 +49,16 @@
       "entry_type": "Dial",
       "step": {
         "user": {
-          "title": "New M5Stack Dial",
+          "title": "New Dial",
           "data": {
             "friendly_name": "Name",
+            "board": "Hardware",
             "api_key": "API key secret name"
           },
           "data_description": {
             "friendly_name": "The ESPHome device name is made from this, for example Kitchen Dial becomes kitchen-dial.",
-            "api_key": "Leave empty to use the device name followed by _api_key. A key is generated for you if it doesn't exist."
+            "api_key": "Leave empty to use the device name followed by _api_key. A key is generated for you if it doesn't exist.",
+            "board": "The device this Dial's config is for."
           }
         },
         "reconfigure": {
@@ -137,7 +139,8 @@
         "cover_no_position": "This cover does not support setting a position.",
         "invalid_gif": "That file is not a GIF.",
         "unsupported_entity": "Dial Builder can't control this kind of entity yet.",
-        "needs_music_assistant": "Choose a Music Assistant player. The Dial plays playlists through Music Assistant, so other media players won't work."
+        "needs_music_assistant": "Choose a Music Assistant player. The Dial plays playlists through Music Assistant, so other media players won't work.",
+        "unknown_board": "Choose one of the listed devices."
       },
       "abort": {
         "reconfigure_successful": "Saved. The ESPHome config has been written."
@@ -162,6 +165,12 @@
         "sensor": "Sensor",
         "binary_sensor": "Binary sensor",
         "lock": "Lock"
+      }
+    },
+    "board": {
+      "options": {
+        "m5dial": "M5Stack Dial v1.1",
+        "crowpanel": "Elecrow CrowPanel 1.28\""
       }
     }
   },
