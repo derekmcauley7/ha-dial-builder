@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import yaml
+import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
@@ -37,13 +37,11 @@ async def test_setup_errors(hass, tmp_path):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": "/nope"})
     assert result["errors"] == {"esphome_dir": "folder_not_writable"}
-    (tmp_path / "secrets.yaml").write_text("broken: [\n")
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(tmp_path)})
-    assert result["errors"] == {"base": "secrets_unreadable"}
 
 
-async def test_setup_asks_for_wifi_when_missing(hass, tmp_path):
-    (tmp_path / "secrets.yaml").write_text("other: 1")
+@pytest.mark.parametrize("secrets", ["other: 1", "broken: [\n"])
+async def test_setup_asks_for_wifi_without_touching_secrets(hass, tmp_path, secrets):
+    (tmp_path / "secrets.yaml").write_text(secrets)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(tmp_path)})
     assert result["step_id"] == "wifi"
@@ -51,11 +49,20 @@ async def test_setup_asks_for_wifi_when_missing(hass, tmp_path):
         result["flow_id"], {"ssid": "My Home: 5G", "password": 'p"ss#word'}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert yaml.safe_load((tmp_path / "secrets.yaml").read_text()) == {
-        "other": 1,
-        "wifi_ssid": "My Home: 5G",
-        "wifi_password": 'p"ss#word',
-    }
+    assert result["data"]["secrets"] == {}
+    assert result["data"]["wifi"] == {"ssid": "My Home: 5G", "password": 'p"ss#word'}
+    assert (tmp_path / "secrets.yaml").read_text() == secrets
+
+
+async def test_setup_follows_includes_in_secrets(hass, tmp_path):
+    esphome = tmp_path / "esphome"
+    esphome.mkdir()
+    (tmp_path / "secrets.yaml").write_text("wifi_ssid: home\nwifi_password: pw\n")
+    (esphome / "secrets.yaml").write_text("<<: !include ../secrets.yaml\ntoken: !env_var TOKEN\n")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"esphome_dir": str(esphome)})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"esphome_dir": str(esphome), "secrets": WIFI_NAMES}
 
 
 async def test_sidebar_option(hass, entry, no_sidebar_panel):
@@ -102,13 +109,14 @@ async def _add_dial(hass, entry, **data):
 
 async def test_add_dial_generates_api_key(hass, entry, esphome_dir):
     await _setup(hass, entry)
+    before = (esphome_dir / "secrets.yaml").read_text()
     result = await _add_dial(hass, entry, friendly_name="Café Dial – Office ")
     assert result["type"] is FlowResultType.CREATE_ENTRY
     sub = next(s for s in entry.subentries.values() if s.unique_id == "cafe-dial-office")
-    assert sub.data["api_key"] == "cafe_dial_office_api_key"
+    assert "api_key" not in sub.data
+    assert len(base64.b64decode(sub.data["encryption_key"])) == 32
     assert sub.data["board"] == "m5dial"
-    saved = yaml.safe_load((esphome_dir / "secrets.yaml").read_text())
-    assert len(base64.b64decode(saved["cafe_dial_office_api_key"])) == 32
+    assert (esphome_dir / "secrets.yaml").read_text() == before
 
 
 async def test_add_crowpanel_dial(hass, entry, esphome_dir):
@@ -129,6 +137,9 @@ async def test_add_dial_errors(hass, entry, esphome_dir):
     assert (await _add_dial(hass, entry, friendly_name="Office", api_key="bad key"))["errors"] == {
         "base": "invalid_secret_name"
     }
+    assert (await _add_dial(hass, entry, friendly_name="Office", api_key="missing_key"))["errors"] == {
+        "base": "secret_not_found"
+    }
 
 
 async def test_existing_api_key_is_kept(hass, entry, esphome_dir):
@@ -136,6 +147,8 @@ async def test_existing_api_key_is_kept(hass, entry, esphome_dir):
     before = (esphome_dir / "secrets.yaml").read_text() + 'office_key: "existing"\n'
     (esphome_dir / "secrets.yaml").write_text(before)
     await _add_dial(hass, entry, friendly_name="Office", api_key="office_key")
+    sub = next(s for s in entry.subentries.values() if s.unique_id == "office")
+    assert sub.data["api_key"] == "office_key"
     assert (esphome_dir / "secrets.yaml").read_text() == before
 
 
@@ -180,9 +193,12 @@ async def test_reconfigure_writes_config(hass, entry, dial, esphome_dir):
         "colour": "0xE8642C",
     }
     assert heat["on_mode"] == "heat_cool"
-    device = (esphome_dir / "kitchen-dial.yaml").read_text()
-    assert "key: !secret dial_api_key" in device
-    assert "ssid: !secret wifi_ssid" in device
+    assert "connection: !include dial_builder/kitchen-dial/connection.yaml" in (
+        esphome_dir / "kitchen-dial.yaml"
+    ).read_text()
+    connection = (esphome_dir / "dial_builder" / "kitchen-dial" / "connection.yaml").read_text()
+    assert "key: !secret dial_api_key" in connection
+    assert "ssid: !secret wifi_ssid" in connection
 
 
 async def test_edit_move_remove(hass, entry, dial):

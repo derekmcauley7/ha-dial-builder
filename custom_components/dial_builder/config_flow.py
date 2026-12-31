@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import os
 import re
 import secrets
@@ -43,11 +42,13 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_APPS,
     CONF_BOARD,
+    CONF_ENCRYPTION_KEY,
     CONF_ESPHOME_DIR,
     CONF_NAMES_IN_CAPITALS,
     CONF_SECRETS,
     CONF_SHOW_IN_SIDEBAR,
     CONF_VOICE,
+    CONF_WIFI,
     DOMAIN,
     SUBENTRY_DIAL,
     names_in_capitals,
@@ -65,20 +66,64 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:31].rstrip("-")
 
 
-def _read_secrets(folder: Path) -> tuple[str, dict | None]:
-    path = folder / "secrets.yaml"
-    text = path.read_text() if path.exists() else ""
+class _SecretsLoader(yaml.SafeLoader):
+    """Reads secrets.yaml the way ESPHome does: follows !include, ignores other ESPHome tags."""
+
+    def __init__(self, stream: str, folder: Path, depth: int) -> None:
+        super().__init__(stream)
+        self.folder = folder
+        self.depth = depth
+
+    def include_path(self, node: yaml.Node) -> Path | None:
+        if self.depth >= 5 or not isinstance(node, yaml.ScalarNode):
+            return None
+        path = self.folder / node.value
+        return path if path.is_file() else None
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        # `<<: !include file` merges before tags are constructed, so swap in the included file's nodes first.
+        for i, (key, value) in enumerate(node.value):
+            if key.tag == "tag:yaml.org,2002:merge" and value.tag == "!include":
+                included = None
+                if path := self.include_path(value):
+                    loader = _SecretsLoader(path.read_text(), path.parent, self.depth + 1)
+                    try:
+                        included = loader.get_single_node()
+                    finally:
+                        loader.dispose()
+                if not isinstance(included, yaml.MappingNode):
+                    included = yaml.MappingNode("tag:yaml.org,2002:map", [])
+                node.value[i] = (key, included)
+        super().flatten_mapping(node)
+
+
+def _include(loader: _SecretsLoader, node: yaml.Node) -> Any:
+    path = loader.include_path(node)
+    return _load_yaml(path, loader.depth + 1) if path else None
+
+
+_SecretsLoader.add_constructor("!include", _include)
+_SecretsLoader.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+
+def _load_yaml(path: Path, depth: int = 0) -> Any:
+    loader = _SecretsLoader(path.read_text(), path.parent, depth)
     try:
-        existing = yaml.safe_load(text) or {}
-    except yaml.YAMLError:
-        return text, None
-    return text, existing if isinstance(existing, dict) else None
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
 
 
-def _add_secrets(folder: Path, text: str, entries: dict[str, str]) -> None:
-    newline = "" if not text or text.endswith("\n") else "\n"
-    lines = "".join(f"{key}: {json.dumps(value)}\n" for key, value in entries.items())
-    (folder / "secrets.yaml").write_text(f"{text}{newline}{lines}")
+def read_secrets(folder: Path) -> dict | None:
+    """The user's ESPHome secrets.yaml as a dict, or None if it can't be read. Never written to."""
+    path = folder / "secrets.yaml"
+    if not path.exists():
+        return {}
+    try:
+        existing = _load_yaml(path) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    return existing if isinstance(existing, dict) else None
 
 
 def check_folder(esphome_dir: str) -> tuple[str, str] | bool:
@@ -86,35 +131,23 @@ def check_folder(esphome_dir: str) -> tuple[str, str] | bool:
     folder = Path(esphome_dir)
     if not folder.is_dir() or not os.access(folder, os.W_OK):
         return CONF_ESPHOME_DIR, "folder_not_writable"
-    _, existing = _read_secrets(folder)
-    if existing is None:
-        return "base", "secrets_unreadable"
+    existing = read_secrets(folder) or {}
     return all(name in existing for name in WIFI_SECRETS.values())
 
 
-def save_wifi(esphome_dir: str, ssid: str, password: str) -> str | None:
-    folder = Path(esphome_dir)
-    text, existing = _read_secrets(folder)
-    if existing is None:
-        return "secrets_unreadable"
-    _add_secrets(folder, text, {WIFI_SECRETS["wifi_ssid"]: ssid, WIFI_SECRETS["wifi_password"]: password})
-    return None
-
-
-def prepare_dial(esphome_dir: str, name: str, api_key: str) -> str | None:
-    """Check a new Dial's files and add a generated API key to secrets.yaml if it is missing."""
+def prepare_dial(esphome_dir: str, name: str, api_key: str | None) -> tuple[str | None, str | None]:
+    """Check a new Dial's files. Returns an error, or the generated encryption key when no secret is named."""
     folder = Path(esphome_dir)
     device = folder / f"{name}.yaml"
     if device.exists() and not device.read_text().startswith(MARKER):
-        return "device_exists"
+        return "device_exists", None
+    if not api_key:
+        return None, base64.b64encode(secrets.token_bytes(32)).decode()
     if not SECRET_RE.match(api_key):
-        return "invalid_secret_name"
-    text, existing = _read_secrets(folder)
-    if existing is None:
-        return "secrets_unreadable"
-    if api_key not in existing:
-        _add_secrets(folder, text, {api_key: base64.b64encode(secrets.token_bytes(32)).decode()})
-    return None
+        return "invalid_secret_name", None
+    if api_key not in (read_secrets(folder) or {}):
+        return "secret_not_found", None
+    return None, None
 
 
 async def async_create_dial_data(
@@ -128,11 +161,11 @@ async def async_create_dial_data(
         return None, {"friendly_name": "already_configured"}
     if board not in BOARDS:
         return None, {CONF_BOARD: "unknown_board"}
-    api_key = api_key or f"{name.replace('-', '_')}_api_key"
-    if error := await hass.async_add_executor_job(prepare_dial, hub.data[CONF_ESPHOME_DIR], name, api_key):
+    error, key = await hass.async_add_executor_job(prepare_dial, hub.data[CONF_ESPHOME_DIR], name, api_key)
+    if error:
         return None, {"base": error}
-    data = {"name": name, "friendly_name": friendly_name, "api_key": api_key, CONF_BOARD: board, CONF_APPS: []}
-    return {**data, CONF_VOICE: None}, {}
+    data = {"name": name, "friendly_name": friendly_name, CONF_BOARD: board, CONF_APPS: [], CONF_VOICE: None}
+    return {**data, **({"api_key": api_key} if api_key else {CONF_ENCRYPTION_KEY: key})}, {}
 
 
 class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -158,14 +191,8 @@ class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_wifi(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
         if user_input is not None:
-            if error := await self.hass.async_add_executor_job(
-                save_wifi, self.esphome_dir, user_input["ssid"], user_input["password"]
-            ):
-                errors["base"] = error
-            else:
-                return self._create()
+            return self._create({"ssid": user_input["ssid"], "password": user_input["password"]})
         return self.async_show_form(
             step_id="wifi",
             data_schema=vol.Schema(
@@ -174,13 +201,13 @@ class DialBuilderConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 }
             ),
-            errors=errors,
         )
 
-    def _create(self) -> ConfigFlowResult:
+    def _create(self, wifi: dict[str, str] | None = None) -> ConfigFlowResult:
+        data = {CONF_ESPHOME_DIR: self.esphome_dir, CONF_SECRETS: {} if wifi else dict(WIFI_SECRETS)}
         return self.async_create_entry(
             title="Dial Builder",
-            data={CONF_ESPHOME_DIR: self.esphome_dir, CONF_SECRETS: dict(WIFI_SECRETS)},
+            data={**data, **({CONF_WIFI: wifi} if wifi else {})},
             options={CONF_SHOW_IN_SIDEBAR: True},
         )
 

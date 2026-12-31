@@ -10,7 +10,7 @@
       },
       "wifi": {
         "title": "Wi-Fi for your Dials",
-        "description": "Your ESPHome secrets.yaml has no Wi-Fi details yet. Enter the network your Dials should join and Dial Builder will save it there as wifi_ssid and wifi_password.",
+        "description": "Dial Builder couldn't find wifi_ssid and wifi_password in your ESPHome secrets.yaml. Enter the network your Dials should join. Dial Builder keeps it in its own files under dial_builder/ and never changes your secrets.yaml.",
         "data": {
           "ssid": "Wi-Fi name",
           "password": "Wi-Fi password"
@@ -19,8 +19,7 @@
     },
     "error": {
       "folder_not_writable": "The folder does not exist or Home Assistant cannot write to it.",
-      "invalid_secret_name": "Secret names may only contain letters, digits and _.",
-      "secrets_unreadable": "Your ESPHome secrets.yaml could not be read."
+      "invalid_secret_name": "Secret names may only contain letters, digits and _."
     },
     "abort": {
       "single_instance_allowed": "Dial Builder is already set up. Add more Dials with Add Dial."
@@ -57,7 +56,7 @@
           },
           "data_description": {
             "friendly_name": "The ESPHome device name is made from this, for example Kitchen Dial becomes kitchen-dial.",
-            "api_key": "Leave empty to use the device name followed by _api_key. A key is generated for you if it doesn't exist.",
+            "api_key": "Leave empty and Dial Builder generates an API key and keeps it in its own files. To use a key from your ESPHome secrets.yaml instead, enter its name.",
             "board": "The device this Dial's config is for."
           }
         },
@@ -134,7 +133,7 @@
         "already_configured": "A Dial with this name already exists.",
         "device_exists": "A config with this device name already exists in the ESPHome folder and was not made by Dial Builder.",
         "invalid_secret_name": "Secret names may only contain letters, digits and _.",
-        "secrets_unreadable": "Your ESPHome secrets.yaml could not be read.",
+        "secret_not_found": "That secret isn't in your ESPHome secrets.yaml.",
         "unknown_icon": "This icon is not in the bundled Material Design Icons set.",
         "cover_no_position": "This cover does not support setting a position.",
         "invalid_gif": "That file is not a GIF.",

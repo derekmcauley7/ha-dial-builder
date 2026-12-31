@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -83,6 +84,9 @@ def render(spec: Spec) -> dict[str, str]:
             s=spec,
             frames=frame_ids(spec.voice.frames) if spec.voice else [],
         ),
+        f"dial_builder/{spec.name}/connection.yaml": _env.get_template("connection.yaml.j2").render(
+            header=HEADER, s=spec
+        ),
         f"dial_builder/{spec.name}/navigation.yaml": _env.get_template("navigation.yaml.j2").render(
             header=HEADER,
             apps=spec.apps,
@@ -116,7 +120,9 @@ def _write(path: Path, content: str, result: Result) -> None:
     if path.exists() and path.read_text() == content:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(content)
+    os.replace(tmp, path)
     result.changed.append(path)
 
 

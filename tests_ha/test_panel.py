@@ -92,13 +92,16 @@ async def test_save_reports_field_errors(hass, hass_ws_client, entry, dial):
 
 async def test_create(hass, hass_ws_client, entry, esphome_dir):
     client = await _client(hass, hass_ws_client, entry)
+    secrets = (esphome_dir / "secrets.yaml").read_text()
     await client.send_json_auto_id({"type": "dial_builder/create", "friendly_name": "Kitchen Dial"})
     assert (await client.receive_json())["result"] == {"errors": {"friendly_name": "already_configured"}}
 
     await client.send_json_auto_id({"type": "dial_builder/create", "friendly_name": "Office Dial"})
     result = (await client.receive_json())["result"]
-    assert entry.subentries[result["dial_id"]].data["name"] == "office-dial"
-    assert "office_dial_api_key" in (esphome_dir / "secrets.yaml").read_text()
+    data = entry.subentries[result["dial_id"]].data
+    assert data["name"] == "office-dial"
+    assert data["encryption_key"]
+    assert (esphome_dir / "secrets.yaml").read_text() == secrets
 
 
 async def test_fan_without_speed_is_on_off(hass, hass_ws_client, entry, dial, esphome_dir):
@@ -139,7 +142,7 @@ async def test_duplicate(hass, hass_ws_client, entry, dial, esphome_dir):
     result = await client.receive_json()
     copy = entry.subentries[result["result"]["dial_id"]].data
     assert (copy["name"], copy["apps"], copy["screen"]) == ("office-dial", apps, screen)
-    assert copy["api_key"] == "office_dial_api_key"
+    assert "api_key" not in copy and copy["encryption_key"]
     assert copy["board"] == "m5dial"
     assert (esphome_dir / "dial_builder" / "office-dial" / "animation.gif").read_bytes() == b"GIF89a"
 

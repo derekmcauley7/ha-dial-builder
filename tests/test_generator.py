@@ -18,6 +18,7 @@ def test_kitchen_matches_golden(kitchen):
         ("kitchen-dial.yaml", "kitchen-dial.yaml"),
         ("dial_builder/kitchen-dial/navigation.yaml", "navigation.yaml"),
         ("dial_builder/kitchen-dial/frames.yaml", "frames.yaml"),
+        ("dial_builder/kitchen-dial/connection.yaml", "connection.yaml"),
     ]:
         assert files[rel] == (GOLDEN / golden).read_text(), rel
 
@@ -65,6 +66,8 @@ def _app(**kw):
         ({"apps": [{"key": "m", "type": "media", "entity": "media_player.m"}]}, "ha_url"),
         ({"apps": [_app()], "voice": {"satellite": "media_player.x"}}, "satellite"),
         ({"apps": [_app()], "secrets": {"api_key": "bad key"}}, "Secret"),
+        ({"apps": [_app()], "wifi": {"ssid": "home"}}, "wifi"),
+        ({"apps": [_app()], "encryption_key": "short"}, "encryption_key"),
         ({"apps": [_app()], "voice": {"satellite": "assist_satellite.x", "frames": 33}}, "between 2 and 32"),
     ],
 )
@@ -257,3 +260,13 @@ def test_old_single_board_file_is_removed(kitchen, tmp_path):
     generate(kitchen)
     assert not (tmp_path / "dial_builder" / "core" / "board.yaml").exists()
     assert (tmp_path / "dial_builder" / "core" / "boards" / "crowpanel.yaml").exists()
+
+
+def test_own_wifi_and_key_go_in_connection_file(kitchen):
+    kitchen["wifi"] = {"ssid": "My Home: 5G", "password": 'p"ss'}
+    kitchen["encryption_key"] = "A" * 43 + "="
+    connection = render(parse(kitchen))["dial_builder/kitchen-dial/connection.yaml"]
+    assert f'key: "{"A" * 43}="' in connection
+    assert 'ssid: "My Home: 5G"' in connection
+    assert 'password: "p\\"ss"' in connection
+    assert "!secret" not in connection

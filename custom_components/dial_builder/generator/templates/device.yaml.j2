@@ -7,15 +7,8 @@ substitutions:
   art_size: "{{ s.art_size }}"
 {% endif %}
 
-api:
-  encryption:
-    key: !secret {{ s.api_key_secret }}
-
-wifi:
-  ssid: !secret {{ s.wifi_ssid_secret }}
-  password: !secret {{ s.wifi_password_secret }}
-
 packages:
+  connection: !include dial_builder/{{ s.name }}/connection.yaml
   board: !include dial_builder/core/boards/{{ s.board }}.yaml
   theme: !include dial_builder/core/theme.yaml
   input: !include dial_builder/core/input.yaml

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 ANIMATION = "animation.gif"
 
@@ -282,6 +285,8 @@ class Spec:
     wifi_ssid_secret: str = "wifi_ssid"
     wifi_password_secret: str = "wifi_password"
     api_key_secret: str = "api_key"
+    wifi: dict[str, str] | None = None
+    encryption_key: str | None = None
 
     @property
     def media(self) -> App | None:
@@ -318,6 +323,26 @@ def _app(raw: dict, i: int, capitals: bool) -> App:
     )
     glyph(app.icon)
     return app
+
+
+def _wifi(raw: Any) -> dict[str, str] | None:
+    if not raw:
+        return None
+    if not isinstance(raw, dict) or not all(isinstance(raw.get(k), str) and raw[k] for k in ("ssid", "password")):
+        raise SpecError("wifi needs an ssid and a password")
+    return {"ssid": raw["ssid"], "password": raw["password"]}
+
+
+def _encryption_key(raw: Any) -> str | None:
+    if not raw:
+        return None
+    try:
+        valid = len(base64.b64decode(str(raw), validate=True)) == 32
+    except binascii.Error:
+        valid = False
+    if not valid:
+        raise SpecError("encryption_key must be 32 bytes, base64 encoded")
+    return str(raw)
 
 
 def parse(raw: dict) -> Spec:
@@ -363,6 +388,8 @@ def parse(raw: dict) -> Spec:
         wifi_ssid_secret=secrets.get("wifi_ssid", "wifi_ssid"),
         wifi_password_secret=secrets.get("wifi_password", "wifi_password"),
         api_key_secret=secrets.get("api_key", "api_key"),
+        wifi=_wifi(raw.get("wifi")),
+        encryption_key=_encryption_key(raw.get("encryption_key")),
     )
     for s in (spec.wifi_ssid_secret, spec.wifi_password_secret, spec.api_key_secret):
         if not SECRET_RE.match(s):

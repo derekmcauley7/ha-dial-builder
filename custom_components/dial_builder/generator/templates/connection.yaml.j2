@@ -1,0 +1,8 @@
+{{ header }}
+api:
+  encryption:
+    key: {{ s.encryption_key|yq if s.encryption_key else "!secret " ~ s.api_key_secret }}
+
+wifi:
+  ssid: {{ s.wifi.ssid|yq if s.wifi else "!secret " ~ s.wifi_ssid_secret }}
+  password: {{ s.wifi.password|yq if s.wifi else "!secret " ~ s.wifi_password_secret }}
