@@ -33,6 +33,25 @@ sensor:
     on_value:
       - script.execute: ${key}_refresh
 
+  - platform: homeassistant
+    id: ${key}_min
+    entity_id: ${entity}
+    attribute: min_temp
+    on_value:
+      - script.execute: ${key}_refresh
+
+  - platform: homeassistant
+    id: ${key}_max
+    entity_id: ${entity}
+    attribute: max_temp
+    on_value:
+      - script.execute: ${key}_refresh
+
+  - platform: homeassistant
+    id: ${key}_step
+    entity_id: ${entity}
+    attribute: target_temp_step
+
 text_sensor:
   - platform: homeassistant
     id: ${key}_mode
@@ -56,7 +75,10 @@ script:
     parameters:
       step: int
     then:
-      - lambda: 'id(${key}_target) = clamp(id(${key}_target) + step * 0.5f, 7.0f, 25.0f);'
+      - lambda: |-
+          float lo = id(${key}_min).state, hi = id(${key}_max).state, by = id(${key}_step).state;
+          if (std::isnan(lo) || std::isnan(hi)) return;
+          id(${key}_target) = clamp(id(${key}_target) + step * (by >= 0.5f ? by : 0.5f), lo, hi);
       - script.execute: ${key}_refresh
       - script.execute: ${key}_send
 
@@ -84,14 +106,19 @@ script:
     then:
       - lvgl.arc.update:
           id: ${key}_arc
-          value: !lambda 'return lroundf(id(${key}_target) * 10);'
+          value: !lambda |-
+            float lo = id(${key}_min).state, hi = id(${key}_max).state;
+            if (std::isnan(lo) || std::isnan(hi) || hi <= lo) return 0;
+            return (int) lroundf((id(${key}_target) - lo) * 1000 / (hi - lo));
           indicator:
             arc_color: !lambda |-
               if (id(${key}_mode).state == "off") return lv_color_hex(0x555555);
               return id(${key}_action).state == "heating" ? lv_color_hex(0xFF4500) : lv_color_hex(0xFFA040);
       - lvgl.label.update:
           id: ${key}_target_lbl
-          text: !lambda 'return str_sprintf("%.1f°", id(${key}_target));'
+          text: !lambda |-
+            float by = id(${key}_step).state;
+            return str_sprintf(by >= 1 ? "%.0f°" : "%.1f°", id(${key}_target));
       - lvgl.label.update:
           id: ${key}_now_lbl
           text: !lambda |-
@@ -113,9 +140,9 @@ lvgl:
             align: CENTER
             width: 232
             height: 232
-            min_value: 70
-            max_value: 250
-            value: 190
+            min_value: 0
+            max_value: 1000
+            value: 0
             adjustable: false
             indicator:
               arc_color: 0xFFA040
